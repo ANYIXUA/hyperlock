@@ -1,6 +1,6 @@
 # HyperLock 协作约定
 
-本项目现处 Phase 0 规格审核。读 [规格](docs/spec.md)、[实施计划](docs/plan.md)、[任务](docs/tasks.md) 与 [矩阵](docs/capability-matrix.md) 后开始工作。本轮仅 SDD、环境与资料核查、只读 ADB 工具和自审。等用户审核后再建 Android 工程和执行写入实验。
+本项目现处 Phase 0.3，Android 工程已获准开发。读 [规格](docs/spec.md)、[实施计划](docs/plan.md)、[任务](docs/tasks.md) 与 [矩阵](docs/capability-matrix.md) 后开始工作。真机安装另需用户明确同意，当前阶段没有系统写入功能。
 
 - 使用本地 Git 管理版本，更新独立变更和对应任务状态。保留项目相对路径与证据。不得提交 SDK 本机配置、设备序列号、ADB 密钥、主题样本私有内容、媒体或未脱敏设备报告。
 - 遵守无 Root、无解锁、无刷机、无系统分区修改、无强制降级或系统 App 替换、无权限绕过。Shizuku 只允许已授权 Shell 后端。ADB 工具只读，包/属性和命令范围必须明确。

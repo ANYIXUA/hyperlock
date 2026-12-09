@@ -4,7 +4,9 @@
 
 从公开 SDK 与原生系统入口开始，先测量、再启用。选择 Kotlin、Jetpack Compose、Material 3、MVVM 与 Clean Architecture。系统操作由 HyperOSAdapter 协调，ShizukuBridge 只在选定操作确有需要时进入。官方主题 UI/作者工具提供另一条由用户执行的路径。自建桌面或锁屏会影响原生行为，因此未纳入当前设计。
 
-### 计划模块
+Phase 0.3 实际构建 `:app` 和 `:core` 两个模块。平台 Adapter、Shizuku、SAF 与 Compose/ViewModel 在 `:app`，纯 Kotlin 的能力规则和 MTZ 解析在 `:core`。无特权操作和偏好页面，暂未引入 Room 或 DataStore。跨进程判断 Shizuku 已授权状态失效时，只在应用私有 SharedPreferences 保留布尔历史，授权请求始终重新读取实际会话。
+
+### 后续模块
 
 | 模块 | 职责 | 依赖方向 |
 |---|---|---|
@@ -13,7 +15,7 @@
 | `:core:domain` | Kotlin 领域模型、用例及能力、权限、操作端口 | 无 Android 依赖 |
 | `:core:platform` | Android SDK、HyperOSAdapter、ShizukuBridge、PermissionGateway 真实组合 | `:core:domain` |
 | `:core:storage` | Room 操作日志及迁移、DataStore 偏好、私有工作区 | `:core:domain` |
-| `:core:theme` | MTZEngine、MAMLEngine 的纯数据解析与校验 | `:core:domain` |
+| `:core:theme` | 从当前 `:core` 拆分 MTZEngine，后续承载 MAMLEngine 的纯数据解析与校验 | `:core:domain` |
 
 未来 Studio 从独立用例或 feature 模块接入。Phase 0 仅创建已启用切片所需的 Gradle 模块与依赖。依赖清单以实际解析结果锁定。Room 保存结构化操作日志，DataStore 存偏好和用户配置；避免把主题素材或原图塞进日志数据库。
 

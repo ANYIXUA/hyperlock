@@ -32,7 +32,9 @@
 
 退出码 `0` 表示获得用户、型号和 SDK 基线，其他探针可能有缺项。退出码 `2` 表示参数或 ADB 环境错误，`3` 表示没有可安全选择的设备，`4` 表示执行身份或基线未能确认。观察字段用于检查原始证据，能力结论填写在 [能力矩阵](capability-matrix.md)。
 
-目录参数接受 `/system`、`/system_ext`、`/product`、`/vendor`、`/odm` 下的具体绝对路径，以及 `/data/system` 下路径名含主题专用段的候选。这里的根目录定义字符串校验范围；实际默认主题位置仍须由对应 ROM 的证据确认。
+目录参数限于 `/system`、`/system_ext`、`/product`、`/vendor`、`/odm` 各分区的 `theme`、`themes`、`media/theme`、`media/themes`，以及 `/data/system/theme`、`/data/system/themes` 和这些目录的内部路径。逐级拒绝软链接及实际路径不符。实际默认主题位置仍须由对应 ROM 的证据确认。
+
+报告在探针结束时复查前台用户。遇到断连、切换用户或异常格式，包信息标为未验证。首尾两次读取无法观测中间切换后又切回的情况。`completeness` 统计已验证、未验证和未请求的探针数。
 
 本地复跑模拟测试。
 

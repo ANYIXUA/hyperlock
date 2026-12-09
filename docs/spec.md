@@ -1,12 +1,12 @@
 # HyperLock（澎湃工坊）Phase 0 规格
 
-2026-12-10 · 待审核
+2026-12-10 · 基线 `85d14c6` 有条件通过，已批准 Phase 0.3
 
 ## 目标与范围
 
 面向小米 15、HyperOS 4，优先保留原生桌面、锁屏和系统动画，逐项验证可用的系统个性化能力。三星 Good Lock 是长期功能参照，最终覆盖程度由权限和实测结果决定。
 
-本轮交付 SDD、环境与资料核查、设计自审、只读 ADB 脚本和真机验证步骤。Phase 0 剩余工作包括 Android 工程骨架、App 内检测、MTZ 安全解析原型、真机功能实验和 Debug APK。经规格审核后再启动这些任务。全量模块、MTZ 编辑与打包、MAML 生成与真机渲染属于后续范围。
+Phase 0.3 交付可构建的 Android 工程、中文模块化首页、设备与 Shizuku 状态诊断、MTZ 本地只读解析、ADB 回归修复及首个 Debug APK。首页展示全量模块入口，待开发入口只说明状态。需要设备授权的实测与模拟器、编译及静态结果分别记录。MTZ 编辑、打包、原生系统应用、壁纸设置和特权写入留待后续审批。
 
 ## 强制约束
 
@@ -32,4 +32,4 @@
 
 ## 架构与验收入口
 
-详见 [架构](architecture.md)、[任务](tasks.md)、[能力矩阵](capability-matrix.md) 和 [真机验收步骤](device-verification.md)。本轮结束于规格自审，Phase 0 的构建及真机实验须另行开展。
+详见 [架构](architecture.md)、[任务](tasks.md)、[能力矩阵](capability-matrix.md) 和 [真机验收步骤](device-verification.md)。本轮结束于 APK 验收，真机安装须另有明确许可。

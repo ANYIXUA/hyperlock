@@ -1,6 +1,6 @@
 # HyperLock Phase 0 实施计划
 
-依据 [规格](spec.md) 和 [架构](architecture.md)。本轮范围为 A–D，后续实施须待规格审核。
+依据 [规格](spec.md) 和 [架构](architecture.md)。A–D 是审核基线的工作。Phase 0.3 执行 E 中的只读诊断和本地解析切片，验收首个 APK。
 
 ## A. 基线与证据
 
@@ -27,8 +27,8 @@
 1. 先验证 [环境报告](environment.md) 中的候选版本组合。生成 Wrapper（含发行包校验值），建立版本目录和最小 Compose/Material 3 项目。确认选定依赖的 minCompileSdk、JDK/Kotlin Gradle Plugin（KGP）兼容性和真机 API 后，才固定 compileSdk、targetSdk、minSdk。
 2. 创建 Fake Adapter 与权限网关测试。依次交付设备信息、包探测、Shizuku 诊断和空值兼容。为 Binder 死亡、用户变更、回调竞态和撤权写测试。
 3. MTZ 解析以最小样本走通后，添加压缩、路径、XML、图片和取消用例。验收报告独立于设备功能矩阵。
-4. 集合首屏诊断、Room 日志、DataStore 偏好与单元测试。初次组装和集成后各做一次构建。候选命令为 `gradlew.bat testDebugUnitTest lintDebug assembleDebug --no-daemon`；隔离环境使用可写 Gradle 用户目录。核验 APK 清单、签名和 SHA-256。
-5. 先做只读真机基线，再分别执行用户同意的官方主题、图标与壁纸实验。写前保留可恢复基线，写后验证并恢复。记录失败原因而非尝试受限入口。通过公开 SDK 和操作日志测试后才启用 App 内静态壁纸实验。
+4. 用 `:app` 承载首页、平台 Adapter 和 SAF，通过 `:core` 承载 Kotlin 能力状态规则、假适配器契约和 MTZ 解析。只读版本没有持久化日志/偏好需求，按需延后 Room 和 DataStore。依次执行依赖解析、`testDebugUnitTest lintDebug assembleDebug`、清单及 APK 签名和 SHA-256 检查。
+5. 用模拟器尝试安装、启动及截图。真机只读 USB 探测可复跑。真机安装须明确批准，主题图标与壁纸写实验留在后续阶段。
 
 ## 测试分层
 

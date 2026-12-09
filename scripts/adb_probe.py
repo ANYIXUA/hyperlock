@@ -15,6 +15,12 @@ TIMEOUT_SECONDS = 8
 PACKAGE = r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+"
 COMPONENT = rf"(?P<package>{PACKAGE}|android)/(?P<activity>\.?[A-Za-z_][A-Za-z0-9_.$]*)"
 SHIZUKU_MANAGER = "moe.shizuku.privileged.api"
+PACKAGE_CHECKS = ("home", "theme_manager_candidate", "shizuku_manager")
+THEME_NAMESPACES = tuple(
+    f"/{partition}/{namespace}"
+    for partition in ("system", "system_ext", "product", "vendor", "odm")
+    for namespace in ("theme", "themes", "media/theme", "media/themes")
+) + ("/data/system/theme", "/data/system/themes")
 PROPERTIES = (
     "ro.product.manufacturer",
     "ro.product.model",
@@ -40,17 +46,11 @@ def transport_arg(value):
 
 
 def theme_dir_arg(value):
-    segments = value.split("/")[1:]
     if len(value) <= 512 and re.fullmatch(r"(?:/[A-Za-z0-9_.-]+){2,}", value):
-        if all(segment not in {".", ".."} for segment in segments):
-            if segments[0] in {"system", "system_ext", "product", "vendor", "odm"}:
-                return value
-            if segments[:2] == ["data", "system"] and any(
-                re.fullmatch(r"themes?(?:[_.-][A-Za-z0-9_.-]+)?", segment)
-                for segment in segments[2:]
-            ):
-                return value
-    raise argparse.ArgumentTypeError("expected a supported absolute system theme directory")
+        in_namespace = any(value == root or value.startswith(root + "/") for root in THEME_NAMESPACES)
+        if in_namespace and all(segment not in {".", ".."} for segment in value.split("/")[1:]):
+            return value
+    raise argparse.ArgumentTypeError("expected an absolute path in a supported theme namespace")
 
 
 def adb_executable():
@@ -121,6 +121,15 @@ def single_line(stdout, limit=160):
     return None
 
 
+def read_foreground_user(shell):
+    status, stdout = shell("am", "get-current-user")
+    if status != "OK":
+        return None, status
+    if re.fullmatch(r"[0-9]{1,10}", stdout) and int(stdout) <= 2_147_483_647:
+        return int(stdout), None
+    return None, "USER_OUTPUT_UNRECOGNIZED"
+
+
 def active_version_name(stdout, package, version_code):
     # dumpsys may show both the active package and an older factory package.
     active = stdout.split("Hidden system packages:", 1)[0]
@@ -152,7 +161,10 @@ def read_package(shell, user, package):
     version_code = matches[0]
     status, stdout = shell("dumpsys", "package", package)
     version_name = active_version_name(stdout, package, version_code) if status == "OK" else None
-    return {**item, "observation": "EXACT_MATCH", "version_name": version_name, "version_code": version_code}
+    item.update(observation="EXACT_MATCH", version_name=version_name, version_code=version_code)
+    if version_name is None:
+        item["version_name_error"] = "VERSION_NAME_UNCONFIRMED" if status == "OK" else status
+    return item
 
 
 def read_home(shell, user):
@@ -173,16 +185,44 @@ def read_home(shell, user):
 def read_theme_dir(shell, directory):
     if directory is None:
         return {"observation": "NO_CANDIDATE"}
-    path = shlex.quote(directory)
+
+    # Walk from the root, rejecting links before entering each component. Check
+    # the physical path and list the held working directory to avoid reopening
+    # a candidate path that may have changed since validation.
+    parts = " ".join(shlex.quote(segment) for segment in directory.split("/")[1:])
     status, result = shell(
-        f"if [ ! -d {path} ]; then printf DIRECTORY_UNCONFIRMED; "
-        f"elif [ -r {path} ] && [ -x {path} ] && ls -A {path} >/dev/null 2>&1; "
+        "cd -P / 2>/dev/null || { printf DIRECTORY_UNCONFIRMED; exit; }; "
+        "expected=; "
+        f"for part in {parts}; do "
+        'if [ -L "./$part" ]; then printf SYMLINK_REFUSED; exit; fi; '
+        'if ! cd -P "./$part" 2>/dev/null; then printf DIRECTORY_UNCONFIRMED; exit; fi; '
+        'expected="$expected/$part"; '
+        'if [ "$(pwd -P 2>/dev/null)" != "$expected" ]; then printf DIRECTORY_UNCONFIRMED; exit; fi; '
+        "done; "
+        "if [ -r . ] && [ -x . ] && ls -A . >/dev/null 2>&1; "
         "then printf LISTABLE; else printf NOT_LISTABLE; fi"
     )
-    if status == "OK" and result in {"DIRECTORY_UNCONFIRMED", "LISTABLE", "NOT_LISTABLE"}:
+    if status == "OK" and result in {"DIRECTORY_UNCONFIRMED", "LISTABLE", "NOT_LISTABLE", "SYMLINK_REFUSED"}:
         return {"path": directory, "observation": result}
     reason = "DIRECTORY_OUTPUT_UNRECOGNIZED" if status == "OK" else status
     return {"path": directory, "observation": "UNVERIFIED", "reason": reason}
+
+
+def collection_completeness(report, directory_requested):
+    expected = 1 + len(PROPERTIES) + len(PACKAGE_CHECKS) + int(directory_requested)
+    verified = int(report.get("foreground_user_consistency") == "MATCHED")
+    verified += sum(value is not None for value in report.get("properties", {}).values())
+    for field in PACKAGE_CHECKS:
+        item = report.get(field, {})
+        verified += item.get("observation") == "NO_EXACT_MATCH" or (
+            item.get("observation") == "EXACT_MATCH" and item.get("version_name") is not None
+        )
+    verified += report.get("theme_directory", {}).get("observation") in {"LISTABLE", "NOT_LISTABLE"}
+    state = "NOT_STARTED"
+    if "shell_uid" in report:
+        state = "COMPLETE" if verified == expected else "PARTIAL"
+    return {"state": state, "verified": verified, "unverified": expected - verified,
+            "not_requested": int(not directory_requested)}
 
 
 def collect(args, report):
@@ -219,12 +259,15 @@ def collect(args, report):
     if shell("id", "-u") != ("OK", "2000"):
         return 4, "SHELL_IDENTITY_UNVERIFIED"
     report["shell_uid"] = 2000
-    user_status, user = shell("am", "get-current-user")
-    if user_status == "OK" and re.fullmatch(r"[0-9]{1,10}", user):
-        report["foreground_user_at_probe_start"] = int(user)
-        report["home"] = read_home(shell, user)
-        report["theme_manager_candidate"] = read_package(shell, user, args.theme_package)
-        report["shizuku_manager"] = read_package(shell, user, SHIZUKU_MANAGER)
+    start_user, user_error = read_foreground_user(shell)
+    if start_user is not None:
+        report["foreground_user_at_probe_start"] = start_user
+        user = str(start_user)
+        package_observations = {
+            "home": read_home(shell, user),
+            "theme_manager_candidate": read_package(shell, user, args.theme_package),
+            "shizuku_manager": read_package(shell, user, SHIZUKU_MANAGER),
+        }
     properties = {}
     failures = {}
     for key in PROPERTIES:
@@ -234,12 +277,34 @@ def collect(args, report):
             failures[key] = status
         elif value and properties[key] is None:
             failures[key] = "PROPERTY_OUTPUT_UNRECOGNIZED"
+    if properties["ro.build.version.sdk"] and not re.fullmatch(r"[1-9][0-9]{0,3}", properties["ro.build.version.sdk"]):
+        properties["ro.build.version.sdk"] = None
+        failures["ro.build.version.sdk"] = "PROPERTY_OUTPUT_UNRECOGNIZED"
     report["properties"] = properties
     report["property_errors"] = failures
     report["theme_directory"] = read_theme_dir(shell, args.theme_dir)
-    if "foreground_user_at_probe_start" not in report or not properties["ro.product.model"] or not re.fullmatch(
-        r"[1-9][0-9]{0,3}", properties["ro.build.version.sdk"] or ""
-    ):
+
+    end_user = None
+    if start_user is not None:
+        end_user, user_error = read_foreground_user(shell)
+    if end_user is not None:
+        report["foreground_user_at_probe_end"] = end_user
+    if user_error:
+        report["foreground_user_error"] = user_error
+    if end_user is None:
+        consistency = "UNVERIFIED"
+    elif end_user != start_user:
+        consistency = "CHANGED"
+    else:
+        consistency = "MATCHED"
+    report["foreground_user_consistency"] = consistency
+    if consistency == "MATCHED":
+        report.update(package_observations)
+    else:
+        for field in PACKAGE_CHECKS:
+            report[field] = {"observation": "UNVERIFIED", "reason": f"FOREGROUND_USER_{consistency}"}
+
+    if consistency != "MATCHED" or not properties["ro.product.model"] or not properties["ro.build.version.sdk"]:
         return 4, "INCOMPLETE"
     return 0, "BASELINE_COLLECTED"
 
@@ -251,11 +316,12 @@ def main(argv=None):
     parser.add_argument("--theme-package", type=package_arg, default="com.android.thememanager",
                         help="Exact theme-manager candidate for this ROM")
     parser.add_argument("--theme-dir", type=theme_dir_arg,
-                        help="Check listability of a directory previously identified from ROM evidence")
+                        help="Check a theme namespace directory previously identified from ROM evidence")
     args = parser.parse_args(argv)
     report = {"schema_version": 1, "source": "adb_shell", "shizuku_client_state": "UNVERIFIED"}
     code, outcome = collect(args, report)
     report["outcome"] = outcome
+    report["completeness"] = collection_completeness(report, args.theme_dir is not None)
     print(json.dumps(report, indent=2))
     return code
 

@@ -37,6 +37,8 @@ class AdbProbeTests(unittest.TestCase):
              "android.intent.action.MAIN", "-c", "android.intent.category.HOME"):
                 output("com.miui.home/.Launcher\n"),
         }
+        self.user_responses = None
+        self.directory_response = output("NOT_LISTABLE\n")
         self.commands = []
 
     def fake(self, argv, **kwargs):
@@ -51,6 +53,10 @@ class AdbProbeTests(unittest.TestCase):
         self.commands.append(key)
         if key[:3] == SHELL:
             command = key[3:]
+            if command == ("am", "get-current-user") and self.user_responses is not None:
+                return next(self.user_responses)
+            if command in self.shell:
+                return self.shell[command]
             if command[:3] == ("pm", "list", "packages"):
                 package = command[-1]
                 self.assertEqual(command[3:6], ("--show-versioncode", "--user", "10"))
@@ -66,9 +72,10 @@ class AdbProbeTests(unittest.TestCase):
                               f"  Package [{package}] (old):\n"
                               "    versionCode=3 minSdk=23 targetSdk=35\n"
                               "    versionName=old\n")
-            if command[0].startswith("if "):
-                return output("NOT_LISTABLE\n")
-            return self.shell.get(command, output())
+            if len(command) == 1:
+                return self.directory_response
+            self.assertEqual(command[0], "getprop")
+            return output()
         response = self.responses[key]
         if isinstance(response, Exception):
             raise response
@@ -138,6 +145,63 @@ class AdbProbeTests(unittest.TestCase):
         self.assertEqual(report["shizuku_manager"]["observation"], "NO_EXACT_MATCH")
         self.assertEqual(report["shizuku_client_state"], "UNVERIFIED")
         self.assertEqual(report["theme_directory"]["observation"], "NO_CANDIDATE")
+        self.assertEqual(report["foreground_user_consistency"], "MATCHED")
+        self.assertEqual(report["foreground_user_at_probe_end"], 10)
+        self.assertEqual(self.commands[-1], SHELL + ("am", "get-current-user"))
+
+    def test_foreground_user_switch_discards_package_evidence(self):
+        self.user_responses = iter((output("10\n"), output("11\n")))
+        code, report = self.run_probe()
+        self.assertEqual((code, report["outcome"]), (4, "INCOMPLETE"))
+        self.assertEqual(report["foreground_user_consistency"], "CHANGED")
+        self.assertEqual(report["foreground_user_at_probe_start"], 10)
+        self.assertEqual(report["foreground_user_at_probe_end"], 11)
+        for field in ("home", "theme_manager_candidate", "shizuku_manager"):
+            self.assertEqual(report[field], {"observation": "UNVERIFIED", "reason": "FOREGROUND_USER_CHANGED"})
+        self.assertEqual(report["properties"]["ro.product.model"], "Xiaomi 15")
+
+    def test_disconnect_before_final_user_check_discards_package_evidence(self):
+        self.user_responses = iter((output("10\n"), output(code=1, stderr="PRIVATE-SERIAL disconnected")))
+        code, report = self.run_probe()
+        self.assertEqual((code, report["outcome"]), (4, "INCOMPLETE"))
+        self.assertEqual(report["foreground_user_consistency"], "UNVERIFIED")
+        self.assertEqual(report["foreground_user_error"], "COMMAND_FAILED")
+        self.assertNotIn("foreground_user_at_probe_end", report)
+        self.assertEqual(report["home"]["reason"], "FOREGROUND_USER_UNVERIFIED")
+
+    def test_malformed_final_user_cannot_confirm_consistency(self):
+        self.user_responses = iter((output("10\n"), output("10\n11\n")))
+        code, report = self.run_probe()
+        self.assertEqual((code, report["outcome"]), (4, "INCOMPLETE"))
+        self.assertEqual(report["foreground_user_error"], "USER_OUTPUT_UNRECOGNIZED")
+        self.assertEqual(report["theme_manager_candidate"]["observation"], "UNVERIFIED")
+
+    def test_partial_results_count_missing_properties_and_package_metadata(self):
+        self.shell[("dumpsys", "package", "com.miui.home")] = output(code=1, stderr="PRIVATE-SERIAL")
+        self.shell[("pm", "list", "packages", "--show-versioncode", "--user", "10",
+                    "com.android.thememanager")] = output("unrecognized package result")
+        self.shell[("getprop", "ro.product.device")] = output("unknown\nsecond line")
+        code, report = self.run_probe()
+        self.assertEqual((code, report["outcome"]), (0, "BASELINE_COLLECTED"))
+        self.assertEqual(report["completeness"], {"state": "PARTIAL", "verified": 5, "unverified": 7,
+                                                  "not_requested": 1})
+        self.assertEqual(report["home"]["observation"], "EXACT_MATCH")
+        self.assertEqual(report["home"]["version_code"], "42")
+        self.assertIsNone(report["home"]["version_name"])
+        self.assertEqual(report["home"]["version_name_error"], "COMMAND_FAILED")
+        self.assertEqual(report["theme_manager_candidate"]["reason"], "PACKAGE_OUTPUT_UNRECOGNIZED")
+        self.assertEqual(report["property_errors"]["ro.product.device"], "PROPERTY_OUTPUT_UNRECOGNIZED")
+
+    def test_complete_results_count_conclusive_negative_observations(self):
+        for key in (
+            "ro.product.manufacturer", "ro.product.device", "ro.build.version.release",
+            "ro.build.version.incremental", "ro.mi.os.version.name",
+        ):
+            self.shell[("getprop", key)] = output("fixture\n")
+        code, report = self.run_probe("--theme-dir", "/data/system/theme")
+        self.assertEqual((code, report["outcome"]), (0, "BASELINE_COLLECTED"))
+        self.assertEqual(report["completeness"], {"state": "COMPLETE", "verified": 13, "unverified": 0,
+                                                  "not_requested": 0})
 
     def test_android_resolver_is_not_home(self):
         command = next(item for item in self.shell if item[:3] == ("cmd", "package", "resolve-activity"))
@@ -154,10 +218,30 @@ class AdbProbeTests(unittest.TestCase):
         code, report = self.run_probe("--theme-dir", "/product/media/theme/default")
         self.assertEqual(code, 0)
         self.assertEqual(report["theme_directory"]["observation"], "NOT_LISTABLE")
-        self.assertTrue(any(item[3:4] and item[3].startswith("if ") for item in self.commands))
+        self.assertTrue(any(len(item) == 4 and item[:3] == SHELL for item in self.commands))
+
+    def test_symlink_candidate_has_no_listability_evidence(self):
+        self.directory_response = output("SYMLINK_REFUSED\n")
+        code, report = self.run_probe("--theme-dir", "/product/media/theme/default")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["theme_directory"]["observation"], "SYMLINK_REFUSED")
+        self.assertEqual(report["completeness"]["unverified"], 6)
+
+    def test_unrecognized_directory_output_stays_within_report_schema(self):
+        self.directory_response = output("PRIVATE-SERIAL /unrelated/private/directory\n")
+        code, report = self.run_probe("--theme-dir", "/product/media/theme/default")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["theme_directory"], {
+            "path": "/product/media/theme/default", "observation": "UNVERIFIED",
+            "reason": "DIRECTORY_OUTPUT_UNRECOGNIZED",
+        })
 
     def test_unsafe_inputs_are_rejected_before_any_adb_call(self):
         for args in (
+            ("--theme-dir", "/product/app"),
+            ("--theme-dir", "/vendor/etc/theme/default"),
+            ("--theme-dir", "/system/media/theme-store/default"),
+            ("--theme-dir", "/data/system/users/10/theme"),
             ("--theme-dir", "/product/theme/../default"),
             ("--theme-dir", "/product/theme/a;id"),
             ("--theme-dir", "/data/data/com.example/theme"),
@@ -167,7 +251,7 @@ class AdbProbeTests(unittest.TestCase):
         ):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as result:
-                    self.probe.main(list(args))
+                    self.run_probe(*args)
                 self.assertEqual(result.exception.code, 2)
         self.assertEqual(self.commands, [])
 
