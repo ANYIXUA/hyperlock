@@ -1,0 +1,40 @@
+# HyperLock 系统能力矩阵
+
+基线为待连接的小米 15、目标 HyperOS 4。现有证据来自本机工具和公开资料。小米将小米 15 列入 HyperOS 4 推送计划，设备上的区域、ROM、API 与组件版本待采集。[小米全球发布说明](https://www.mi.com/global/hyperos/)
+
+| 状态 | 判定 |
+|---|---|
+| SUPPORTED | 在该 ROM、用户环境和执行身份下完成预定验收。写操作包含前后对照及恢复能力记录。 |
+| PARTIALLY_SUPPORTED | 同一能力的明确子集已经实测通过，其他边界有单独结果。 |
+| PERMISSION_REQUIRED | 能力已在同一目标范围实测，当前执行尚需用户通过正常授权入口重新授权。缺首次授权和实测时，能力结论保持 UNVERIFIED，可另记授权前置。 |
+| UNSUPPORTED | 明确限定能力和身份，具有直接的约束或平台契约证据，或在正确条件下有可复现的系统拒绝。路径发现失败、资料缺失或单次错误不足以判定。 |
+| UNVERIFIED | 缺真机、实现、权限或有效证据，或结果不可确定。 |
+
+| ID | 能力与粒度 | 当前状态 | 已知依据与验收 |
+|---|---|---|---|
+| C01 | 设备信息与 HyperOS 版本 | UNVERIFIED | Build 字段有公开契约；厂商属性是候选，须与「关于手机」对照。 |
+| C02 | 主题管理器、默认 HOME 及版本 | UNVERIFIED | 精确包匹配、默认 HOME 解析及两个版本字段均待采集。 |
+| C03 | Shizuku 安装、运行和 HyperLock 授权 | UNVERIFIED | 管理器存在不代表服务已启动，服务存活与客户端授权分别验证。 |
+| C04 | 小米 15 ADB 只读探测 | UNVERIFIED | 本机 ADB 可运行，尚无目标设备。 |
+| C05 | 默认主题目录与资源可读性 | UNVERIFIED | 目录来源、Shell 可列表性、具体文件可读性及普通 App 可见性分别记录。当前没有确认的目录。 |
+| C06a | Theme Studio 在 HyperLock 内导入并安全解析 MTZ | UNVERIFIED | SAF 公开契约，MTZ 解析器和真样本待审核后验收。 |
+| C06b | 小米官方商店主题及作者提交/测试应用 | UNVERIFIED | 有小米文档，系统效果与工具可用性待验证。 |
+| C06c | 由小米原生 UI 导入并应用任意本地 MTZ | UNVERIFIED | 尚无目标 ROM 的官方入口及应用结果，受账号、版本、来源和审批约束。 |
+| C07a | Icon Studio 通过官方主题图标组件更改原生桌面图标 | UNVERIFIED | 小米公开描述组件级图标应用，需验证目标 ROM 和恢复。 |
+| C07b | 通过 ShortcutManager 添加应用自有固定快捷方式 | UNVERIFIED | 默认桌面需支持和确认，记录新增、实际点击和删除。 |
+| C07c | 独立替换任意第三方 App 的既有原生图标 | UNVERIFIED | 需找到小米许可的明确入口并实测。ShortcutManager 只负责发布/固定调用应用的快捷方式。 |
+| C08 | Lock Studio 原生锁屏 MAML/版式 | UNVERIFIED | 官方语法可指导资源设计，ROM 渲染与应用条件未知。 |
+| C09 | Home Studio 原生网格、布局及动画 | UNVERIFIED | 现有原生设置与程序化修改分别验证。 |
+| C10 | Quick Studio 控制中心 | UNVERIFIED | 自有 Android Tile 与改动小米原生控制中心布局分开。 |
+| C11 | Gesture Studio 手势 | UNVERIFIED | App 内手势与系统导航手势分开。 |
+| C12 | Sound Studio 音量 | UNVERIFIED | 公开音频接口与 OEM 面板、按应用控制分开。 |
+| C13 | Clock Studio 时钟/AOD | UNVERIFIED | 普通部件与原生锁屏/AOD 组件分开。 |
+| C14a | Wallpaper Studio 普通静态主屏壁纸 | UNVERIFIED | 公开 WallpaperManager 可试，需独立验证效果和恢复。 |
+| C14b | 静态独立锁屏壁纸与动态壁纸 | UNVERIFIED | 与静态主屏分测，记录 OEM 的耦合、轮播和策略。 |
+| C15 | Noti Studio 通知管理 | UNVERIFIED | 自有通知、用户授权监听、OEM 通知 UI 定制分开。 |
+| C16 | Multi Studio 多任务 | UNVERIFIED | 公开多窗口行为和控制原生任务/浮窗分开。 |
+| C17 | Key Studio 键盘 | UNVERIFIED | 自有输入法需用户启用；第三方/系统键盘改造分开。 |
+
+补充平台边界。普通 App 在 Android 14+ 无特殊读取资格时，以 `WallpaperManager.getDrawable()` 获取当前壁纸像素的路径为 **UNSUPPORTED**。恢复依赖已获用户授权的源图或可重选预设，C14a 仍为 **UNVERIFIED**。[WallpaperManager 文档](https://developer.android.com/reference/android/app/WallpaperManager)
+
+每条真机记录写明能力 ID、日期、地区和完整 ROM 版本、Android API、组件包名及版本、当前用户类型、执行身份、权限前置、预期、实际、恢复及副作用。设备序列号、账号和桌面图片不写入仓库。
