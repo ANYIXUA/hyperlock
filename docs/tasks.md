@@ -8,7 +8,7 @@
 | P01 | ☑ 已完成 | — | 核查 Android、小米、Shizuku 与参考实现，梳理官方主题应用路径，见 [技术风险](technical-risks.md)。 |
 | P02 | ☑ 已完成 | P00、P01 | 出具 SDD、AGENTS、矩阵与权限/兼容性自审。 |
 | P03 | ☑ 已完成 | P02 | 交付只读 ADB CLI，12 项模拟测试通过。本机 ADB 返回 `NO_DEVICE`，退出码 3。 |
-| P04 | ☐ 缺目标设备 | P03 | 真机执行只读基线，确认关于手机、HOME、主题管理器、候选目录与权限边界。 |
+| P04 | ◐ 部分完成 | P03 | 已验证真机 ADB Shell、设备与版本属性、默认 HOME、主题管理器及 Shizuku 安装。关于手机对照、默认主题目录来源和可读性待核实。 |
 | P05 | ☐ 待规格审核 | P02 | 确认构建组合，初始化 Android 多模块、Compose/Material 3、版本目录、基础导航。 |
 | P06 | ☐ 待规格审核 | P05 | 实现并测试 Build、HyperOS 证据模型、PackageManager 与默认 HOME 探测。 |
 | P07 | ☐ 待规格审核 | P05 | 实现 App 内 Shizuku 三类状态、非 Shell 拒绝、撤权与 Binder 死亡测试。 |
