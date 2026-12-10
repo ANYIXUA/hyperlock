@@ -16,6 +16,25 @@ import org.junit.Test
 
 class MtzParserTest {
     @Test
+    fun acceptsTheObservedLegacyFontMetadataRootAndStillRejectsNamespaces() {
+        val legacy = """
+            <theme><version>1.0</version><uiVersion>12</uiVersion>
+            <title>Legacy sample</title><author>Fixture</author>
+            <titles><en>Localized only</en></titles></theme>
+        """.trimIndent().toByteArray()
+        val theme = parse(zip(Sample("description.xml", legacy), Sample("fonts/sample.ttf", byteArrayOf(1))))
+        assertEquals("Legacy sample", theme.title)
+        assertEquals("Fixture", theme.author)
+        assertEquals("1.0", theme.version)
+        assertEquals(MtzResourceType.FONT, theme.entries.single { it.path.endsWith(".ttf") }.resourceType)
+        val namespaced = """<theme xmlns="urn:unverified"><title>Wrong scope</title></theme>""".toByteArray()
+        assertEquals(
+            MtzParseError.INVALID_METADATA,
+            assertThrows(MtzParseException::class.java) { parse(zip(Sample("description.xml", namespaced))) }.reason,
+        )
+    }
+
+    @Test
     fun readsRootMetadataAndIndexesFilesFromAnExtensionlessZip() {
         val metadata = """
             <MIUI-Theme>
@@ -37,7 +56,10 @@ class MtzParserTest {
         assertEquals("Maker", result.author)
         assertEquals("1.2", result.version)
         assertEquals(
-            listOf(MtzEntry("preview/thumb.png", 3), MtzEntry("description.xml", metadata.size.toLong())),
+            listOf(
+                MtzEntry("preview/thumb.png", 3),
+                MtzEntry("description.xml", metadata.size.toLong(), MtzResourceType.METADATA),
+            ),
             result.entries,
         )
     }
@@ -48,8 +70,58 @@ class MtzParserTest {
 
         val result = parse(zip(Sample("lockscreen", innerZip)))
 
-        assertEquals(listOf(MtzEntry("lockscreen", innerZip.size.toLong())), result.entries)
+        assertEquals(listOf(MtzEntry("lockscreen", innerZip.size.toLong(), MtzResourceType.LOCKSCREEN)), result.entries)
         assertNull(result.title)
+    }
+
+    @Test
+    fun labelsKnownRootModulesInPackedAndDirectoryForm() {
+        val expected = listOf(
+            "icons" to MtzResourceType.ICONS,
+            "lockscreen/advance/manifest.xml" to MtzResourceType.LOCKSCREEN,
+            "miwallpaper/manifest.xml" to MtzResourceType.WALLPAPER,
+            "wallpaper/default_wallpaper.jpg" to MtzResourceType.WALLPAPER,
+            "framework-res" to MtzResourceType.FRAMEWORK,
+            "framework-miui-res" to MtzResourceType.FRAMEWORK,
+            "systemui/res/drawable-xxhdpi/status.png" to MtzResourceType.SYSTEM_UI,
+            "com.android.systemui" to MtzResourceType.SYSTEM_UI,
+            "com.miui.home" to MtzResourceType.LAUNCHER,
+        )
+        val files = expected.map { (path, _) -> Sample(path, byteArrayOf(7)) }
+
+        val result = parse(zip(*files.toTypedArray()))
+
+        assertEquals(expected.map { (path, type) -> MtzEntry(path, 1, type) }, result.entries)
+    }
+
+    @Test
+    fun leavesUnrecognizedNamesAndNestedLookalikesUnknown() {
+        val paths = listOf(
+            "preview/icon.png", "other/icons", "other/description.xml", "Icons", "icons.zip",
+            "lockscreen-old/file.xml", "wallpaper.jpg", "assets/font.ttf", "com.android.settings", "fonts",
+        )
+        val files = paths.map { Sample(it, byteArrayOf(7)) }
+
+        val result = parse(zip(*files.toTypedArray()))
+
+        assertEquals(paths.map { MtzEntry(it, 1, MtzResourceType.UNKNOWN) }, result.entries)
+    }
+
+    @Test
+    fun labelsFilesInTheRootFontsDirectory() {
+        val result = parse(zip(Sample("fonts/Roboto-Regular.ttf", byteArrayOf(7))))
+
+        assertEquals(listOf(MtzEntry("fonts/Roboto-Regular.ttf", 1, MtzResourceType.FONT)), result.entries)
+    }
+
+    @Test
+    fun labelsTheRootMetadataFileRecognizedByTheParser() {
+        val metadata = "<MIUI-Theme><title>Sample</title></MIUI-Theme>".toByteArray()
+
+        val result = parse(zip(Sample("Description.XML", metadata)))
+
+        assertEquals("Sample", result.title)
+        assertEquals(MtzResourceType.METADATA, result.entries.single().resourceType)
     }
 
     @Test

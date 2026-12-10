@@ -1,5 +1,7 @@
 package dev.hyperlock.core.diagnostics
 
+import java.time.Instant
+
 interface DeviceInfoProvider {
     fun read(): DeviceInfo
 }
@@ -12,6 +14,7 @@ data class DeviceInfo(
     val apiLevel: Int,
     val incremental: String?,
     val display: String?,
+    val fingerprint: String? = null,
 )
 
 private val hyperOsVersion = Regex("""OS\d+(?:\.\d+){1,3}(?:\.[A-Z0-9]{2,16})?""")
@@ -32,7 +35,14 @@ data class PackageObservation(
     val versionName: String?,
     val versionCode: Long?,
     val state: PackageState,
-)
+) {
+    val componentVersion: String?
+        get() = if (state == PackageState.FOUND && packageName != null && versionCode != null) {
+            listOfNotNull(packageName, versionName, versionCode.toString()).joinToString(" ")
+        } else {
+            null
+        }
+}
 
 fun isConcreteHome(packageName: String, className: String): Boolean =
     packageName != "android" && className.substringAfterLast('.') !in
@@ -108,25 +118,101 @@ enum class CapabilityStatus {
     SUPPORTED, PARTIALLY_SUPPORTED, PERMISSION_REQUIRED, UNSUPPORTED, UNVERIFIED,
 }
 
-data class Capability(val id: String, val label: String, val status: CapabilityStatus)
+enum class ExecutionIdentity { ORDINARY_APP, ADB_SHELL, SHIZUKU_SHELL, OEM_SYSTEM_UI }
 
-class CapabilityRegistry {
-    fun evaluate(snapshot: DiagnosticSnapshot, shizuku: ShizukuStatus): List<Capability> =
-        listOf(
-            Capability("device", "设备与 Android 版本", observed(snapshot.device.apiLevel > 0)),
-            Capability(
-                "hyperos", "HyperOS 版本识别",
-                if (snapshot.hyperOsCandidate != null) CapabilityStatus.PARTIALLY_SUPPORTED
-                else CapabilityStatus.UNVERIFIED,
-            ),
-            Capability("theme-manager", "主题管理器版本", observed(snapshot.themeManager.versionCode != null)),
-            Capability("home", "默认桌面版本", observed(snapshot.home.versionCode != null)),
-            Capability("shizuku", "Shizuku Shell 授权", observed(shizuku == ShizukuStatus.AUTHORIZED_SHELL)),
-            Capability("native-theme", "原生 MTZ 应用", CapabilityStatus.UNVERIFIED),
-            Capability("native-icons", "原生图标组件", CapabilityStatus.UNVERIFIED),
-            Capability("wallpaper", "静态壁纸设置", CapabilityStatus.UNVERIFIED),
+enum class CapabilityObservation { OBSERVED, CANDIDATE, AUTHORIZED, AUTHORIZATION_REQUIRED, NOT_OBSERVED }
+
+data class Capability(
+    val capabilityId: String,
+    val label: String,
+    val executionIdentity: ExecutionIdentity,
+    val romBuild: String?,
+    val componentVersion: String?,
+    val observation: CapabilityObservation,
+    val verificationStatus: CapabilityStatus,
+    val verifiedAt: Instant?,
+    val evidence: String?,
+    val limitations: String,
+) {
+    fun isCurrentFor(identity: ExecutionIdentity, build: String?, component: String?): Boolean =
+        verifiedAt != null && romBuild != null && romBuild == build &&
+            executionIdentity == identity && componentVersion == component
+}
+
+class CapabilityRegistry(private val now: () -> Instant = Instant::now) {
+    fun evaluate(
+        snapshot: DiagnosticSnapshot,
+        shizuku: ShizukuStatus,
+        shizukuComponentVersion: String? = null,
+    ): List<Capability> {
+        val build = snapshot.device.fingerprint
+        val sampledAt = now()
+        fun record(
+            id: String,
+            label: String,
+            evidence: String?,
+            limitations: String,
+            component: String? = null,
+            identity: ExecutionIdentity = ExecutionIdentity.ORDINARY_APP,
+            observation: CapabilityObservation =
+                if (evidence == null) CapabilityObservation.NOT_OBSERVED else CapabilityObservation.OBSERVED,
+            status: CapabilityStatus = if (observation == CapabilityObservation.OBSERVED) {
+                CapabilityStatus.SUPPORTED
+            } else {
+                CapabilityStatus.UNVERIFIED
+            },
+        ) = Capability(
+            id, label, identity, build, component, observation, status,
+            if (status == CapabilityStatus.SUPPORTED || status == CapabilityStatus.PARTIALLY_SUPPORTED) sampledAt else null,
+            evidence, limitations,
         )
+        val theme = snapshot.themeManager.componentVersion
+        val home = snapshot.home.componentVersion
+        val candidate = snapshot.hyperOsCandidate
+        return listOf(
+            record("device", "设备与 Android 版本", snapshot.device.apiLevel.takeIf { it > 0 }?.let { "Android Build API $it" },
+                "仅记录当前进程读到的构建字段。"),
+            record(
+                "hyperos", "HyperOS 版本识别", candidate, "厂商版本候选须与系统关于手机页面对照。",
+                observation = if (candidate != null) CapabilityObservation.CANDIDATE else CapabilityObservation.NOT_OBSERVED,
+                status = if (candidate != null) CapabilityStatus.PARTIALLY_SUPPORTED else CapabilityStatus.UNVERIFIED,
+            ),
+            record("theme-manager", "主题管理器版本", theme, "包可见性受当前用户和 Android 策略限制。", component = theme),
+            record("home", "默认桌面版本", home, "只观察当前用户解析出的 HOME。", component = home),
+            record(
+                "shizuku", "Shizuku Shell 授权", shizuku.name, "即时授权不验证系统写入能力。",
+                component = shizukuComponentVersion, identity = ExecutionIdentity.SHIZUKU_SHELL,
+                observation = when (shizuku) {
+                    ShizukuStatus.AUTHORIZED_SHELL -> CapabilityObservation.AUTHORIZED
+                    ShizukuStatus.NOT_AUTHORIZED, ShizukuStatus.PERMISSION_REVOKED -> CapabilityObservation.AUTHORIZATION_REQUIRED
+                    else -> CapabilityObservation.NOT_OBSERVED
+                },
+            ),
+            record("native-theme", "原生 MTZ 应用", null, "待验证官方入口、实际生效和恢复。", theme, ExecutionIdentity.OEM_SYSTEM_UI),
+            record("native-icons", "原生图标组件", null, "待验证图标单项应用和恢复。", theme, ExecutionIdentity.OEM_SYSTEM_UI),
+            record("wallpaper", "静态壁纸设置", null, "目标设备实际效果和恢复需单独确认。"),
+        )
+    }
+}
 
-    private fun observed(success: Boolean) =
-        if (success) CapabilityStatus.SUPPORTED else CapabilityStatus.UNVERIFIED
+class ShizukuRequestTracker(private val nextCode: () -> Int) {
+    private data class Pending(val connection: Any, val code: Int)
+    private var pending: Pending? = null
+
+    fun onConnectionChanged(connection: Any?) {
+        if (pending?.connection !== connection) pending = null
+    }
+
+    fun begin(connection: Any): Int? {
+        onConnectionChanged(connection)
+        if (pending != null) return null
+        return nextCode().also { pending = Pending(connection, it) }
+    }
+
+    fun complete(connection: Any?, code: Int): Boolean {
+        val expected = pending ?: return false
+        if (expected.connection !== connection || expected.code != code) return false
+        pending = null
+        return true
+    }
 }

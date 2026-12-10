@@ -56,7 +56,9 @@ internal class MtzZipReader(private val input: RandomAccessFile, private val fil
         }
         requireMtz(offset == end.start && input.length() == fileSize)
         return MtzZip(
-            entries.filterNot { it.path.isDirectory }.map { MtzEntry(it.path.name, it.header.size) },
+            entries.filterNot { it.path.isDirectory }.map {
+                MtzEntry(it.path.name, it.header.size, it.path.resourceType)
+            },
             metadata,
         )
     }
@@ -312,7 +314,22 @@ private fun validateExtras(extra: ByteArray, central: Boolean) {
     }
 }
 
-private data class ArchivePath(val name: String, val isDirectory: Boolean, val isMetadata: Boolean)
+private data class ArchivePath(val name: String, val isDirectory: Boolean, val isMetadata: Boolean) {
+    val resourceType: MtzResourceType
+        get() {
+            if (isMetadata) return MtzResourceType.METADATA
+            if (name.startsWith("fonts/")) return MtzResourceType.FONT
+            return when (name.substringBefore('/')) {
+                "icons" -> MtzResourceType.ICONS
+                "lockscreen" -> MtzResourceType.LOCKSCREEN
+                "wallpaper", "miwallpaper" -> MtzResourceType.WALLPAPER
+                "framework-res", "framework-miui-res" -> MtzResourceType.FRAMEWORK
+                "systemui", "com.android.systemui" -> MtzResourceType.SYSTEM_UI
+                "com.miui.home" -> MtzResourceType.LAUNCHER
+                else -> MtzResourceType.UNKNOWN
+            }
+        }
+}
 
 private class ArchivePaths {
     private class PathNode(val spelling: String, val isDirectory: Boolean, var explicit: Boolean) {

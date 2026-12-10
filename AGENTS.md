@@ -1,6 +1,6 @@
 # HyperLock 协作约定
 
-本项目现处 Phase 0.3，Android 工程已获准开发。读 [规格](docs/spec.md)、[实施计划](docs/plan.md)、[任务](docs/tasks.md) 与 [矩阵](docs/capability-matrix.md) 后开始工作。真机安装另需用户明确同意，当前阶段没有系统写入功能。
+本项目现处 Phase 0.4。读 [规格](docs/spec.md)、[实施计划](docs/plan.md)、[任务](docs/tasks.md) 与 [矩阵](docs/capability-matrix.md) 后开始工作。真机安装、主题/图标应用、主屏壁纸写入以及重启各自需要明确同意。壁纸工坊的公开 SDK 写路径要求确认范围和恢复原图，并经权限、操作日志、ID 验证与恢复检查。原生 MTZ 与图标写入仍限于单独批准的官方 UI 或官方工具实验。
 
 - 使用本地 Git 管理版本，更新独立变更和对应任务状态。保留项目相对路径与证据。不得提交 SDK 本机配置、设备序列号、ADB 密钥、主题样本私有内容、媒体或未脱敏设备报告。
 - 遵守无 Root、无解锁、无刷机、无系统分区修改、无强制降级或系统 App 替换、无权限绕过。Shizuku 只允许已授权 Shell 后端。ADB 工具只读，包/属性和命令范围必须明确。

@@ -69,7 +69,7 @@ internal object MtzMetadataReader {
             checkImportCancellation()
             depth++
             if (depth > MAX_DEPTH || field != null) throw SAXException()
-            if (depth == 1 && (uri.isNotEmpty() || localName != "MIUI-Theme")) throw SAXException()
+            if (depth == 1 && (uri.isNotEmpty() || localName !in ALLOWED_ROOTS)) throw SAXException()
             if (depth == 2 && uri.isEmpty() && localName in ALLOWED_FIELDS) {
                 if (values.containsKey(localName)) throw SAXException()
                 field = localName
@@ -94,6 +94,7 @@ internal object MtzMetadataReader {
         }
 
         private companion object {
+            val ALLOWED_ROOTS = setOf("MIUI-Theme", "theme")
             val ALLOWED_FIELDS = setOf("title", "author", "version")
         }
     }

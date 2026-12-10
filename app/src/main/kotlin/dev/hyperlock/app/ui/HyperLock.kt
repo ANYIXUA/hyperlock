@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,13 +54,16 @@ import androidx.compose.ui.unit.dp
 import dev.hyperlock.app.HyperLockViewModel
 import dev.hyperlock.app.ThemeImport
 import dev.hyperlock.app.diagnostics.ShizukuReading
+import dev.hyperlock.app.wallpaper.WallpaperStudio
 import dev.hyperlock.core.diagnostics.Capability
+import dev.hyperlock.core.diagnostics.CapabilityObservation
 import dev.hyperlock.core.diagnostics.CapabilityStatus
 import dev.hyperlock.core.diagnostics.DiagnosticSnapshot
 import dev.hyperlock.core.diagnostics.PackageObservation
 import dev.hyperlock.core.diagnostics.PackageState
 import dev.hyperlock.core.diagnostics.ShizukuStatus
 import dev.hyperlock.core.mtz.MtzParseError
+import dev.hyperlock.core.mtz.MtzResourceType
 
 private val Ink = Color(0xFF142036)
 private val Indigo = Color(0xFF2637A6)
@@ -115,7 +119,7 @@ fun HyperLock(model: HyperLockViewModel) {
                     page = "diagnostics"
                 }, onStudio = { page = it.id })
                 "diagnostics" -> Diagnostics(
-                    content, snapshot, shizuku, model.capabilities(),
+                    content, snapshot, shizuku, remember(snapshot, shizuku) { model.capabilities() },
                     permissionMessage ?: if (requestDenied) "Shizuku 授权请求未获准。" else null,
                     onBack = { page = "overview" }, onRefresh = model::refresh,
                     onAuthorize = model::requestShizukuAuthorization,
@@ -133,6 +137,7 @@ fun HyperLock(model: HyperLockViewModel) {
                         model.onPickerUnavailable()
                     }
                 })
+                "wallpaper" -> WallpaperStudio(content, onBack = { page = "overview" })
                 else -> {
                     val studio = studios.firstOrNull { it.id == page }
                     Column(content.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -182,9 +187,13 @@ private fun Overview(
                     )
                     Text(studio.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        if (studio.id == "theme") "本地导入" else "待开发",
+                        when (studio.id) {
+                            "theme" -> "本地导入"
+                            "wallpaper" -> "主屏壁纸"
+                            else -> "待开发"
+                        },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (studio.id == "theme") MaterialTheme.colorScheme.primary
+                        color = if (studio.id in setOf("theme", "wallpaper")) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -296,8 +305,10 @@ private fun Diagnostics(
             permissionMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         item { Text("能力状态", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        items(capabilities, key = { it.id }) { capability ->
-            Detail(capability.label, capability.status.label())
+        items(capabilities, key = { it.capabilityId }) { capability ->
+            val observation = capability.observation.label()
+            val status = capability.verificationStatus.label()
+            Detail(capability.label, listOfNotNull(observation, status, capability.limitations).joinToString(" · "))
         }
     }
 }
@@ -322,6 +333,7 @@ private fun ThemeStudio(
         when (state) {
             ThemeImport.Empty -> Unit
             ThemeImport.PickerUnavailable -> item { Text("系统文件选择器不可用。", color = MaterialTheme.colorScheme.error) }
+            ThemeImport.TimedOut -> item { Text("导入已超时。请检查文件来源或选择较小的主题。", color = MaterialTheme.colorScheme.error) }
             ThemeImport.Reading -> item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -340,7 +352,7 @@ private fun ThemeStudio(
                     Text("资源 · ${theme.entries.size} 项", Modifier.padding(top = 12.dp), fontWeight = FontWeight.Bold)
                 }
                 items(theme.entries, key = { it.path }) { entry ->
-                    Detail(entry.path, "${entry.sizeBytes} 字节")
+                    Detail(entry.path, "${entry.resourceType.label()} · ${entry.sizeBytes} 字节")
                 }
             }
         }
@@ -385,6 +397,25 @@ private fun CapabilityStatus.label(): String = when (this) {
     CapabilityStatus.PERMISSION_REQUIRED -> "需要授权"
     CapabilityStatus.UNSUPPORTED -> "不支持"
     CapabilityStatus.UNVERIFIED -> "未验证"
+}
+
+private fun CapabilityObservation.label(): String? = when (this) {
+    CapabilityObservation.OBSERVED, CapabilityObservation.NOT_OBSERVED -> null
+    CapabilityObservation.CANDIDATE -> "候选"
+    CapabilityObservation.AUTHORIZED -> "当前已授权"
+    CapabilityObservation.AUTHORIZATION_REQUIRED -> "当前待授权"
+}
+
+private fun MtzResourceType.label(): String = when (this) {
+    MtzResourceType.ICONS -> "图标"
+    MtzResourceType.LOCKSCREEN -> "锁屏"
+    MtzResourceType.WALLPAPER -> "壁纸"
+    MtzResourceType.FRAMEWORK -> "系统框架"
+    MtzResourceType.SYSTEM_UI -> "系统界面"
+    MtzResourceType.LAUNCHER -> "桌面"
+    MtzResourceType.FONT -> "字体"
+    MtzResourceType.METADATA -> "元数据"
+    MtzResourceType.UNKNOWN -> "未知"
 }
 
 private fun ShizukuStatus.label(): String = when (this) {

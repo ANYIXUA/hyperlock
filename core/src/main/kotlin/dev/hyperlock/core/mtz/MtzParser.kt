@@ -8,7 +8,14 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.concurrent.CancellationException
 
-data class MtzEntry(val path: String, val sizeBytes: Long)
+/** A resource family suggested by its outer archive path. */
+enum class MtzResourceType { ICONS, LOCKSCREEN, WALLPAPER, FRAMEWORK, SYSTEM_UI, LAUNCHER, FONT, METADATA, UNKNOWN }
+
+data class MtzEntry(
+    val path: String,
+    val sizeBytes: Long,
+    val resourceType: MtzResourceType = MtzResourceType.UNKNOWN,
+)
 
 data class MtzTheme(
     val title: String?,

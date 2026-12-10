@@ -20,6 +20,7 @@ class AndroidDeviceInfoProvider : DeviceInfoProvider {
         apiLevel = Build.VERSION.SDK_INT,
         incremental = Build.VERSION.INCREMENTAL,
         display = Build.DISPLAY,
+        fingerprint = Build.FINGERPRINT.takeUnless { it.isBlank() || it == Build.UNKNOWN },
     )
 }
 
@@ -33,11 +34,7 @@ class HyperOSAdapter(
         home = observeHome(),
     )
 
-    fun shizukuInstalled(): Boolean? = when (observePackage(SHIZUKU_MANAGER_PACKAGE).state) {
-        PackageState.FOUND -> true
-        PackageState.NOT_FOUND -> false
-        else -> null
-    }
+    fun shizukuPackage(): PackageObservation = observePackage(SHIZUKU_MANAGER_PACKAGE)
 
     private fun observeHome(): PackageObservation {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

@@ -3,26 +3,32 @@ package dev.hyperlock.app.diagnostics
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import dev.hyperlock.core.diagnostics.PackageObservation
+import dev.hyperlock.core.diagnostics.PackageState
 import dev.hyperlock.core.diagnostics.SHIZUKU_SHELL_UID
 import dev.hyperlock.core.diagnostics.ShizukuMonitor
+import dev.hyperlock.core.diagnostics.ShizukuRequestTracker
 import dev.hyperlock.core.diagnostics.ShizukuSignal
 import dev.hyperlock.core.diagnostics.ShizukuStatus
 import dev.hyperlock.core.diagnostics.canRequestShizukuPermission
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import rikka.shizuku.Shizuku
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ShizukuReading(
     val signal: ShizukuSignal,
     val apiVersion: Int?,
     val status: ShizukuStatus,
+    val componentVersion: String? = null,
 )
 
 enum class ShizukuRequest { SENT, BLOCKED, MANAGER_CONFIRMATION, ALREADY_PENDING }
 
 class ShizukuBridge(
-    private val isManagerInstalled: () -> Boolean?,
+    private val managerPackage: () -> PackageObservation,
     private val history: SharedPreferences,
 ) : AutoCloseable {
     private var hasGrantHistory = history.getBoolean(HAD_SHELL_GRANT, false)
@@ -34,7 +40,8 @@ class ShizukuBridge(
     val state = mutableState.asStateFlow()
     private val mutableRequestDenied = MutableStateFlow(false)
     val requestDenied = mutableRequestDenied.asStateFlow()
-    private var requestPending = false
+    private val requests = ShizukuRequestTracker(requestCodes::incrementAndGet)
+    private var observedBinder: IBinder? = null
     private var closed = false
 
     private val binderReceived = Shizuku.OnBinderReceivedListener {
@@ -42,13 +49,11 @@ class ShizukuBridge(
     }
     private val binderDead = Shizuku.OnBinderDeadListener {
         if (!closed) {
-            requestPending = false
             publishSignal(binderDied = !Shizuku.pingBinder())
         }
     }
     private val permissionResult = Shizuku.OnRequestPermissionResultListener { code, grantResult ->
-        if (!closed && code == REQUEST_CODE) {
-            requestPending = false
+        if (!closed && requests.complete(liveBinder(), code)) {
             mutableRequestDenied.value = grantResult != PackageManager.PERMISSION_GRANTED
             refresh()
         }
@@ -65,9 +70,24 @@ class ShizukuBridge(
         if (!closed) publishSignal()
     }
 
-    internal fun observe(): Pair<ShizukuSignal, Int?> {
-        val installed = isManagerInstalled()
-        if (!Shizuku.pingBinder()) return ShizukuSignal(installed, false, null, null) to null
+    private data class Observation(
+        val binder: IBinder?,
+        val signal: ShizukuSignal,
+        val apiVersion: Int?,
+        val componentVersion: String?,
+    )
+
+    private fun liveBinder(): IBinder? = Shizuku.getBinder()?.takeIf { it.pingBinder() }
+
+    private fun observe(): Observation {
+        val manager = managerPackage()
+        val installed = when (manager.state) {
+            PackageState.FOUND -> true
+            PackageState.NOT_FOUND -> false
+            else -> null
+        }
+        val binder = liveBinder()
+            ?: return Observation(null, ShizukuSignal(installed, false, null, null), null, manager.componentVersion)
         val uid = readSdk { Shizuku.getUid().takeIf { it >= 0 } }
         val api = readSdk { Shizuku.getVersion().takeIf { it > 0 } }
         val granted = if (uid == SHIZUKU_SHELL_UID) {
@@ -78,35 +98,47 @@ class ShizukuBridge(
         } else {
             null
         }
-        return if (Shizuku.pingBinder()) ShizukuSignal(installed, true, uid, granted) to api
-        else ShizukuSignal(installed, false, null, null) to null
+        return if (binder === liveBinder()) Observation(binder, ShizukuSignal(installed, true, uid, granted), api, manager.componentVersion)
+        else Observation(null, ShizukuSignal(installed, false, null, null), null, manager.componentVersion)
     }
 
     internal fun requestPermission(): ShizukuRequest {
-        if (requestPending) return ShizukuRequest.ALREADY_PENDING
+        val observation = observe()
+        val binder = observation.binder ?: return ShizukuRequest.BLOCKED
+        if (!canRequestShizukuPermission(observation.signal)) return ShizukuRequest.BLOCKED
+        val requestCode = requests.begin(binder) ?: return ShizukuRequest.ALREADY_PENDING
         return try {
-            if (Shizuku.isPreV11() || Shizuku.shouldShowRequestPermissionRationale()) {
-                return ShizukuRequest.MANAGER_CONFIRMATION
+            when {
+                binder !== liveBinder() -> ShizukuRequest.BLOCKED
+                Shizuku.isPreV11() || Shizuku.shouldShowRequestPermissionRationale() -> ShizukuRequest.MANAGER_CONFIRMATION
+                binder !== liveBinder() -> ShizukuRequest.BLOCKED
+                else -> {
+                    mutableRequestDenied.value = false
+                    Shizuku.requestPermission(requestCode)
+                    ShizukuRequest.SENT
+                }
             }
-            mutableRequestDenied.value = false
-            requestPending = true
-            Shizuku.requestPermission(REQUEST_CODE)
-            ShizukuRequest.SENT
         } catch (_: RuntimeException) {
-            requestPending = false
             refresh()
             ShizukuRequest.BLOCKED
+        }.also { result ->
+            if (result != ShizukuRequest.SENT) requests.complete(binder, requestCode)
         }
     }
 
     private fun publishSignal(binderDied: Boolean = false) {
-        val (signal, api) = observe()
-        val status = monitor.update(signal, binderDied)
+        val reading = observe()
+        if (observedBinder !== reading.binder) {
+            observedBinder = reading.binder
+            mutableRequestDenied.value = false
+            requests.onConnectionChanged(reading.binder)
+        }
+        val status = monitor.update(reading.signal, binderDied && reading.binder == null)
         if (status == ShizukuStatus.AUTHORIZED_SHELL && !hasGrantHistory) {
             hasGrantHistory = true
             history.edit().putBoolean(HAD_SHELL_GRANT, true).apply()
         }
-        mutableState.value = ShizukuReading(signal, api, status)
+        mutableState.value = ShizukuReading(reading.signal, reading.apiVersion, status, reading.componentVersion)
     }
 
     private fun <T> readSdk(block: () -> T): T? = try {
@@ -123,13 +155,11 @@ class ShizukuBridge(
     }
 
     private companion object {
-        const val REQUEST_CODE = 301
+        val requestCodes = AtomicInteger(300)
         const val HAD_SHELL_GRANT = "had_shell_grant"
     }
 }
 
 class PermissionGateway(private val shizuku: ShizukuBridge) {
-    fun requestShizukuAuthorization(): ShizukuRequest =
-        if (canRequestShizukuPermission(shizuku.observe().first)) shizuku.requestPermission()
-        else ShizukuRequest.BLOCKED
+    fun requestShizukuAuthorization(): ShizukuRequest = shizuku.requestPermission()
 }

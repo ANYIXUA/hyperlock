@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 class DiagnosticsTest {
     @Test
@@ -68,11 +69,56 @@ class DiagnosticsTest {
         val device = DeviceInfo("Google", "sdk", "emu", "15", 35, null, "Display")
         val unknown = PackageObservation(null, null, null, PackageState.NOT_FOUND)
         val result = registry.evaluate(DiagnosticSnapshot(device, unknown, unknown), ShizukuStatus.NOT_INSTALLED)
-            .associate { it.id to it.status }
+            .associate { it.capabilityId to it.verificationStatus }
         assertEquals(CapabilityStatus.SUPPORTED, result["device"])
         assertEquals(CapabilityStatus.UNVERIFIED, result["hyperos"])
         assertEquals(CapabilityStatus.UNVERIFIED, result["native-theme"])
         assertEquals(CapabilityStatus.UNVERIFIED, result["wallpaper"])
+    }
+
+    @Test
+    fun evidenceUsesExactBuildComponentAndIdentity() {
+        val whenObserved = Instant.parse("2026-12-10T00:00:00Z")
+        val device = DeviceInfo("Xiaomi", "sample", "fixture", "17", 37, "OS4.1.0.0.FAKE", null, "rom:build-a")
+        val theme = PackageObservation("com.android.thememanager", "9.2", 42, PackageState.FOUND)
+        val record = CapabilityRegistry { whenObserved }.evaluate(
+            DiagnosticSnapshot(device, theme, theme), ShizukuStatus.NOT_INSTALLED,
+        ).single { it.capabilityId == "theme-manager" }
+        assertEquals(whenObserved, record.verifiedAt)
+        assertEquals(CapabilityObservation.OBSERVED, record.observation)
+        assertTrue(record.isCurrentFor(ExecutionIdentity.ORDINARY_APP, "rom:build-a", theme.componentVersion))
+        assertFalse(record.isCurrentFor(ExecutionIdentity.ADB_SHELL, "rom:build-a", theme.componentVersion))
+        assertFalse(record.isCurrentFor(ExecutionIdentity.ORDINARY_APP, "rom:build-b", theme.componentVersion))
+        assertFalse(record.isCurrentFor(ExecutionIdentity.ORDINARY_APP, "rom:build-a", theme.copy(versionCode = 43).componentVersion))
+    }
+
+    @Test
+    fun instantaneousAuthorizationDoesNotVerifyPrivilegedCapability() {
+        val unknown = PackageObservation(null, null, null, PackageState.NOT_FOUND)
+        val snapshot = DiagnosticSnapshot(DeviceInfo("Xiaomi", "sample", "fixture", "17", 37, null, null), unknown, unknown)
+        val item = CapabilityRegistry().evaluate(snapshot, ShizukuStatus.AUTHORIZED_SHELL)
+            .single { it.capabilityId == "shizuku" }
+        assertEquals(CapabilityObservation.AUTHORIZED, item.observation)
+        assertEquals(CapabilityStatus.UNVERIFIED, item.verificationStatus)
+        assertNull(item.verifiedAt)
+    }
+
+    @Test
+    fun duplicateAndStaleCallbacksCannotCompleteANewerBinderRequest() {
+        var next = 39
+        val tracker = ShizukuRequestTracker { ++next }
+        val original = Any()
+        val replacement = Any()
+        assertEquals(40, tracker.begin(original))
+        assertNull(tracker.begin(original))
+        tracker.onConnectionChanged(null)
+        assertEquals(41, tracker.begin(replacement))
+        assertFalse(tracker.complete(replacement, 40))
+        assertFalse(tracker.complete(original, 41))
+        assertNull(tracker.begin(replacement))
+        assertTrue(tracker.complete(replacement, 41))
+        assertFalse(tracker.complete(replacement, 41))
+        assertEquals(42, tracker.begin(replacement))
     }
 
     private fun signal(

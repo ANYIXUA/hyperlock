@@ -5,6 +5,9 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
+import android.os.ParcelFileDescriptor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -24,13 +27,19 @@ import dev.hyperlock.core.mtz.MtzParser
 import dev.hyperlock.core.mtz.MtzTheme
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeout
 import rikka.shizuku.ShizukuProvider
 
 class HyperLockApplication : Application() {
@@ -57,7 +66,7 @@ class MainActivity : ComponentActivity() {
 
 class HyperLockViewModel(application: Application) : AndroidViewModel(application) {
     private val adapter = HyperOSAdapter(application.packageManager, AndroidDeviceInfoProvider())
-    private val bridge = ShizukuBridge(adapter::shizukuInstalled, application.getSharedPreferences("shizuku", Context.MODE_PRIVATE))
+    private val bridge = ShizukuBridge(adapter::shizukuPackage, application.getSharedPreferences("shizuku", Context.MODE_PRIVATE))
     private val permissions = PermissionGateway(bridge)
     private val registry = CapabilityRegistry()
     private val mtzImporter = LocalMtzImporter(application.contentResolver, application.cacheDir)
@@ -74,7 +83,7 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
     val themeImport = mutableImport.asStateFlow()
     private var importJob: Job? = null
 
-    fun capabilities() = registry.evaluate(diagnostics.value, shizuku.value.status)
+    fun capabilities() = registry.evaluate(diagnostics.value, shizuku.value.status, shizuku.value.componentVersion)
 
     fun refresh() {
         mutableSnapshot.value = adapter.read()
@@ -99,8 +108,10 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
         mutableImport.value = ThemeImport.Reading
         importJob = viewModelScope.launch {
             mutableImport.value = try {
-                val theme = runInterruptible(Dispatchers.IO) { mtzImporter.read(uri) }
+                val theme = withTimeout(MTZ_IMPORT_TIMEOUT_MS) { mtzImporter.readCancellable(uri) }
                 ThemeImport.Parsed(theme)
+            } catch (_: TimeoutCancellationException) {
+                ThemeImport.TimedOut
             } catch (error: CancellationException) {
                 mutableImport.value = ThemeImport.Empty
                 throw error
@@ -108,9 +119,27 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
                 ThemeImport.Rejected(error.reason)
             } catch (_: IOException) {
                 ThemeImport.Rejected(MtzParseError.IO_ERROR)
+            } catch (_: OperationCanceledException) {
+                ThemeImport.Rejected(MtzParseError.IO_ERROR)
             } catch (_: SecurityException) {
                 ThemeImport.Rejected(MtzParseError.IO_ERROR)
             }
+        }
+    }
+
+    private suspend fun LocalMtzImporter.readCancellable(uri: Uri): MtzTheme = coroutineScope {
+        val signal = CancellationSignal()
+        val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                signal.cancel()
+            }
+        }
+        try {
+            runInterruptible(Dispatchers.IO) { read(uri, signal) }
+        } finally {
+            cancellation.cancel()
         }
     }
 
@@ -124,6 +153,10 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
     override fun onCleared() {
         bridge.close()
     }
+
+    private companion object {
+        const val MTZ_IMPORT_TIMEOUT_MS = 30_000L
+    }
 }
 
 sealed interface ThemeImport {
@@ -131,6 +164,7 @@ sealed interface ThemeImport {
     data object Reading : ThemeImport
     data object Cancelling : ThemeImport
     data object PickerUnavailable : ThemeImport
+    data object TimedOut : ThemeImport
     data class Parsed(val theme: MtzTheme) : ThemeImport
     data class Rejected(val error: MtzParseError) : ThemeImport
 }
@@ -139,19 +173,21 @@ private class LocalMtzImporter(
     private val resolver: ContentResolver,
     private val cacheDirectory: File,
 ) {
-    fun read(uri: Uri): MtzTheme {
+    fun read(uri: Uri, cancellation: CancellationSignal): MtzTheme {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw IOException("Expected a document URI")
         discardStaleImports()
         val staged = File.createTempFile("hyperlock-theme-", ".zip", cacheDirectory)
         try {
-            val source = resolver.openInputStream(uri) ?: throw IOException("Document unavailable")
-            source.use { input ->
+            val descriptor = resolver.openFileDescriptor(uri, "r", cancellation) ?: throw IOException("Document unavailable")
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
                 staged.outputStream().use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    val chunk = ByteBuffer.wrap(buffer)
                     var size = 0L
                     while (true) {
                         if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                        val read = input.read(buffer)
+                        chunk.clear()
+                        val read = input.channel.read(chunk)
                         if (read < 0) break
                         size += read
                         if (size > MtzParser.MAX_ARCHIVE_BYTES) {
