@@ -16,7 +16,7 @@
 | C02 | ADB Shell 检测主题管理器、默认 HOME 及版本 | SUPPORTED | 真机已解析默认 HOME，并精确匹配两个包，获得版本名与版本号。普通 App 侧的可见性和结果待验证。 |
 | C02b | HyperLock App 检测小米主题管理器及原生 HOME 版本 | SUPPORTED | 当前小米 15 前台用户的 0.4.0 App 读值含两个版本名及长版本号，与 ADB 基线匹配。 |
 | C03a | ADB Shell 检测当前用户安装的 Shizuku 管理器 | SUPPORTED | 真机精确匹配官方管理器包并读到版本。 |
-| C03b | Shizuku 服务和 HyperLock 客户端授权 | PARTIALLY_SUPPORTED | 0.4.0 真机已验证服务未连接、Shell 后端连接未授权及用户拒绝后的界面反馈。批准、撤权与重连待测，未验证任何特权写入。 |
+| C03b | Shizuku 服务和 HyperLock 客户端授权 | PARTIALLY_SUPPORTED | 0.4.0 真机通过服务连接、API 13 / UID 2000、拒绝、批准和应用重启后授权保持。管理器应用列表为空，UI 撤权阻塞。重连待测，未验证任何特权写入。 |
 | C04 | 小米 15 ADB 只读探测 | SUPPORTED | 用户授权后以 UID 2000 完成真机基线采集。可选资源目录探针单独见 C05。 |
 | C05 | 默认主题目录与资源可读性 | UNVERIFIED | 目录来源、Shell 可列表性、具体文件可读性及普通 App 可见性分别记录。当前没有确认的目录。 |
 | C06a | Theme Studio 在 HyperLock 内导入并安全解析 MTZ | UNVERIFIED | 合法真实字体 MTZ 已通过 Host 和 API 35 模拟器 SAF，旧根节点兼容和文件安全回归通过。小米 App 的 SAF 和其余厂商样本待测。 |
