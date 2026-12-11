@@ -24,10 +24,10 @@
 | Kotlin | 39 项通过，设备/Shizuku 10 项、MTZ 20 项、壁纸 9 项。 |
 | Gradle / Lint | `:app:checkDebugAarMetadata testDebugUnitTest lintDebug assembleDebug` 通过。Lint 0 错误、7 条警告，涉及版本更新、窗口配置读取、旧版备份规则和 KTX 建议。 |
 | 0.4.0 模拟器 | API 35 安装、启动、中文首页、诊断、真实字体 MTZ 的 SAF 导入和分类、壁纸 SAF 与裁剪预览、深色模式、前后台、应用进程重启均通过；近期 AndroidRuntime 日志无 HyperLock 崩溃匹配。 |
-| 0.3.0 小米 15 | 获准安装并运行于 Android 17/API 37，证据和后续缺口见[真机验收](phase-0.4-device.md)。本轮的 0.4.0 真机安装与运行保持 UNVERIFIED。 |
+| 小米 15 真机 | 0.3.0 与 0.4.0 先后获准安装和运行。0.4.0 已在 API 37 通过首页读值、深色模式、前后台和应用重启。见[真机验收](phase-0.4-device.md)。 |
 | 原生主题 | **CONDITIONAL GO**。优先候选为官方主题 UI 的独立图标组件及官方编辑器真机预览。实际应用和恢复仍未验证。[原生主题报告](phase-0.4-native-theme.md) |
 
-本地截图来自模拟器的 0.4.0，包括首页、诊断、真实 MTZ 导入、壁纸裁剪和深色模式。截图、APK、外部样本以及完整真机读数保存在本地。
+本地截图包括模拟器的首页、诊断、真实 MTZ 导入、壁纸裁剪与深色模式，以及 0.4.0 的小米 15 浅色和深色首页。截图、APK、外部样本以及完整真机读数保存在本地。
 
 ## 已实现功能和剩余风险
 

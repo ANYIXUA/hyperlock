@@ -1,6 +1,6 @@
 # HyperLock 系统能力矩阵
 
-目标为小米 15、HyperOS 4。Phase 0.4 在目标手机复跑 ADB 基线，并获准安装和启动 0.3.0。0.4.0 单独在 API 35 模拟器验收。记录按执行身份、构建、组件版本、验证时间与限制区分，实际许可独立于功能证据。见 [真机验收](phase-0.4-device.md) 和 [构建报告](phase-0.4-build.md)。[小米全球发布说明](https://www.mi.com/global/hyperos/)
+目标为小米 15、HyperOS 4。Phase 0.4 在目标手机复跑 ADB 基线，获准安装 0.3.0 并升级至 0.4.0。0.4.0 另在 API 35 模拟器验收。记录按执行身份、构建、组件版本、验证时间与限制区分，实际许可独立于功能证据。见 [真机验收](phase-0.4-device.md) 和 [构建报告](phase-0.4-build.md)。[小米全球发布说明](https://www.mi.com/global/hyperos/)
 
 | 状态 | 判定 |
 |---|---|
@@ -12,11 +12,11 @@
 
 | ID | 能力与粒度 | 当前状态 | 已知依据与验收 |
 |---|---|---|---|
-| C01 | 设备信息与 HyperOS 版本 | PARTIALLY_SUPPORTED | 基线真机 ADB 已读到设备属性和一致的 HyperOS 版本候选。模拟器验证了 App 的设备/API 读值和非 HyperOS 分支。目标机的 App 读值与「关于手机」对照待验证。 |
+| C01 | 设备信息与 HyperOS 版本 | SUPPORTED | 当前目标 ROM 上，0.4.0 的设备型号、Android API 和 HyperOS 版本候选与 ADB 只读基线匹配。支持范围为本构建的识别，系统「关于手机」页面未作为独立证据。 |
 | C02 | ADB Shell 检测主题管理器、默认 HOME 及版本 | SUPPORTED | 真机已解析默认 HOME，并精确匹配两个包，获得版本名与版本号。普通 App 侧的可见性和结果待验证。 |
-| C02b | HyperLock App 检测小米主题管理器及原生 HOME 版本 | UNVERIFIED | 模拟器上已读默认 HOME 和版本，正确显示缺少小米主题组件。小米目标 App UID 视角待测。 |
+| C02b | HyperLock App 检测小米主题管理器及原生 HOME 版本 | SUPPORTED | 当前小米 15 前台用户的 0.4.0 App 读值含两个版本名及长版本号，与 ADB 基线匹配。 |
 | C03a | ADB Shell 检测当前用户安装的 Shizuku 管理器 | SUPPORTED | 真机精确匹配官方管理器包并读到版本。 |
-| C03b | Shizuku 服务和 HyperLock 客户端授权 | UNVERIFIED | 0.3.0 真机 UI 已看到服务未连接分支。0.4.0 单元回归覆盖撤权历史、非 Shell 后端、Binder 变更及晚到权限回调。实际授权和撤权链路待测。 |
+| C03b | Shizuku 服务和 HyperLock 客户端授权 | UNVERIFIED | 0.3.0 与 0.4.0 真机 UI 均已看到服务未连接分支。0.4.0 单元回归覆盖撤权历史、非 Shell 后端、Binder 变更及晚到权限回调。实际授权和撤权链路待测。 |
 | C04 | 小米 15 ADB 只读探测 | SUPPORTED | 用户授权后以 UID 2000 完成真机基线采集。可选资源目录探针单独见 C05。 |
 | C05 | 默认主题目录与资源可读性 | UNVERIFIED | 目录来源、Shell 可列表性、具体文件可读性及普通 App 可见性分别记录。当前没有确认的目录。 |
 | C06a | Theme Studio 在 HyperLock 内导入并安全解析 MTZ | UNVERIFIED | 合法真实字体 MTZ 已通过 Host 和 API 35 模拟器 SAF，旧根节点兼容和文件安全回归通过。小米 App 的 SAF 和其余厂商样本待测。 |
