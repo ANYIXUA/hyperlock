@@ -13,7 +13,7 @@
 | 元数据 | 根 `<theme>`，含 `version`、`uiVersion`、`title`、`author` 等标量，以及多语种容器。首版原型在此处返回 `INVALID_METADATA`。 |
 | 适配 | 新增无命名空间的 `<theme>` 根节点，继续只读 `title`、`author`、`version`。`uiVersion` 与多语种容器仍按未知元素处理。UTF-8、大小、深度、禁止 DTD/外部实体、重复字段拒绝等规则保持。 |
 | 解析结果 | 通过新版 Kotlin Host 解析和 API 35 模拟器 SAF 导入。读取标题 `default`、作者 Re*Index、版本 `01`，七个文件中确认 METADATA 1 项、FONT 1 项、UNKNOWN 5 项。合成回归验证了旧根节点的兼容及其他命名空间拒绝。 |
-| 小米 15 实机 | 主题壁纸 `11.5.6.0` 接纳该样本，本地字体列表显示 Roboto + Noto Sans JP。详情页作者为 `Re*Index(ot_inc)`，首张实机预览与样本图片对应。用户一次点击应用后报告「服务不可用」，之后复查 MiSans 仍在使用。可成功应用及恢复为 `UNVERIFIED`。见 [原生主题 A 路径](phase-0.4-native-theme.md)。 |
+| 小米 15 实机 | 主题壁纸 `11.5.6.0` 接纳该样本，本地字体列表显示 Roboto + Noto Sans JP。详情页作者为 `Re*Index(ot_inc)`，首张实机预览与样本图片对应。一次应用尝试的截图显示 `downloadRight` 错误码 `402`，之后复查 MiSans 仍在使用。可成功应用及恢复为 `UNVERIFIED`。见 [原生主题 A 路径](phase-0.4-native-theme.md)。 |
 
 ## 官方编辑模板与未覆盖范围
 
