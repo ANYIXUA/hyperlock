@@ -22,7 +22,7 @@
 | C06a | Theme Studio 在 HyperLock 内导入并安全解析 MTZ | UNVERIFIED | 合法真实字体 MTZ 已通过 Host 和 API 35 模拟器 SAF，旧根节点兼容和文件安全回归通过。小米 App 的 SAF 和其余厂商样本待测。 |
 | C06b | 小米官方商店主题及作者提交/测试应用 | UNVERIFIED | 有小米文档，系统效果与工具可用性待验证。 |
 | C06c | 由小米原生 UI 导入并应用任意本地 MTZ | UNVERIFIED | 小米 15 的主题壁纸「我的」页当前可见区域未见导入标签。主题子页、文件接纳及应用待验。 |
-| C07a | Icon Studio 通过官方主题图标组件更改原生桌面图标 | UNVERIFIED | 小米 15 已看到官方「我的 → 模块混搭」。图标组件入口、应用和恢复待验。 |
+| C07a | Icon Studio 通过官方主题图标组件更改原生桌面图标 | UNVERIFIED | 小米 15 已只读确认官方「我的 → 模块混搭 → 图标」独立条目，应用和恢复待验。 |
 | C07b | 通过 ShortcutManager 添加应用自有固定快捷方式 | UNVERIFIED | 默认桌面需支持和确认，记录新增、实际点击和删除。 |
 | C07c | 独立替换任意第三方 App 的既有原生图标 | UNVERIFIED | 需找到小米许可的明确入口并实测。ShortcutManager 只负责发布/固定调用应用的快捷方式。 |
 | C08 | Lock Studio 原生锁屏 MAML/版式 | UNVERIFIED | 官方语法可指导资源设计，ROM 渲染与应用条件未知。 |
