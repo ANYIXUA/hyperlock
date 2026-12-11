@@ -1,6 +1,6 @@
 # HyperLock Phase 0.4 原生主题与图标验证
 
-2026-12-10 · **CONDITIONAL GO**。优先验证小米主题 UI 的图标组件，再核实小米官方编辑器的真机测试链路。手机本地 MTZ、独立主题应用工具、普通第三方 App 和独立 ADB Shell 的主题写入均缺少目标机生效与恢复证据。
+2026-12-10 至 2026-12-11 · **CONDITIONAL GO**。目标机已看到官方「模块混搭」入口，图标组件的应用和恢复待验。手机本地 MTZ、官方编辑器、独立主题应用工具、普通第三方 App 和独立 ADB Shell 的主题写入均缺少目标机生效与恢复证据。
 
 ## 目标与证据范围
 
@@ -14,16 +14,16 @@
 
 两个基础 APK 的清单均未发现显式声明的标准 `ACTION_VIEW` 文件或内容 MIME 处理入口。对主题管理器限定包名，使用 `ACTION_VIEW`、`DEFAULT` 和合成 `content:` URI 做只读解析，测试的 `application/x-mtz`、`application/zip`、`application/octet-stream` 均无匹配。清单能看到主题管理器的 `LAUNCHER` 过滤器及桌面的 `HOME` 过滤器，本次 Shell 的主题 `LAUNCHER` 查询未匹配。该结果受目标用户、构建和查询条件限制，主题 App 内部或系统设置里的入口仍待手机屏幕观察。查询没有启动组件，也没有选取样本、应用主题或执行恢复。
 
-本轮已从亮屏手机读取官方设置页面的界面结构。该手机在设置子页面，正常设置入口返回同一任务。Shell 的跨应用按键被系统以 `INJECT_EVENTS` 权限拒绝，需由用户手动进入主题界面才可观察其本地导入或图标选项。此权限结果不用于推断主题功能是否存在。
+2026-12-11，用户手动进入小米官方「主题壁纸 → 我的」。前台包为 `com.android.thememanager`，只读界面结构确认当前可见「主题」「壁纸」「模块混搭」。当前可见区域未读到本地导入标签，页面可滚动，主题列表和组件子页待观察。跨应用按键此前被系统以 `INJECT_EVENTS` 权限拒绝，子页由用户操作导航。
 
 ## A–F 路径证据矩阵
 
 | 路径 | 查到的证据与适用条件 | 本阶段判定与缺口 |
 |---|---|---|
-| A · 手机主题 UI 本地导入 MTZ（C06c） | 小米教程的打开本地 `.mtz` 指桌面编辑器，官方手机支持说明描述店内主题的下载与应用。查阅的小米资料尚未给出小米 15 HyperOS 4 原生主题 UI 的本地文件入口，亦未列目标 ROM 对文件来源、签名、账号、地区及审核的条件。目标机的指定文件处理器查询均无匹配，主题 App 内部入口尚未观察。[编辑器教程](https://zhuti.designer.xiaomi.com/docs/themePage/guide/) · [小米主题使用说明](https://www.mi.com/global/support/article/KA-33155/) | `UNVERIFIED`。原生界面发现入口后，分别记录能否选中、接纳、预览、应用与恢复。入口在已检查页面未出现时，仅记录该次观察。 |
+| A · 手机主题 UI 本地导入 MTZ（C06c） | 小米教程的打开本地 `.mtz` 指桌面编辑器，官方手机支持说明描述店内主题的下载与应用。目标机的指定文件处理器查询均无匹配。目标机「我的」页当前可见区域未见本地导入标签，主题子页待观察。目标 ROM 对文件来源、签名、账号、地区及审核的条件待核实。[编辑器教程](https://zhuti.designer.xiaomi.com/docs/themePage/guide/) · [小米主题使用说明](https://www.mi.com/global/support/article/KA-33155/) | `UNVERIFIED`。发现入口后分别记录文件选择、接纳、预览、应用与恢复。 |
 | B · 小米官方桌面编辑器真机测试（C06b） | 大陆教程分别注明 MTZ 导出和手机图标应用，可用现有 MTZ 或解包工程，连接排查列 USB 调试、单台设备与数据线。大陆更新日志列 Windows、Intel Mac、Apple Silicon Mac 的 v1.6.5，并注明 HyperOS 4 双卡拨号资源适配。国际旧版教程描述不同的可执行文件、Java 或 ADB 环境，适用范围须分别核实。旧版设计师 Q&A 把下载编辑器放在设计师注册指引中。v1.6.5 手机按钮是否硬性要求特定账号或作者资质、签名/地区条件、所需辅助组件、应用范围和持续时间尚待核实。[大陆编辑器教程](https://zhuti.designer.xiaomi.com/docs/themePage/guide/) · [大陆更新日志](https://zhuti.designer.xiaomi.com/docs/notice/update.html) · [国际版编辑器教程](https://zhuti.designer.intl.xiaomi.com/tutorial/guide/) · [主题历史 Q&A](https://web.vip.miui.com/page/info/mio/mio/detail?fromPathname=mioSingleBoard&postId=20156325) | `UNVERIFIED`。官方文档支持进入单独的作者工具实测，HyperOS 4 资源适配并未覆盖小米 15 的传输结果、实际应用、稳定性或恢复。 |
 | C · 小米官方独立「主题应用工具」（C06b） | 文档首页在「主题编辑器」旁另列「主题应用工具」，目标路径的文件名为 `ThemeApplyTools_v0.1.1.zip`。文档首页未列操作系统、依赖、连接方式、账号或设计师资质、样本签名、地区、审核、设备支持及恢复要求。网页工具无法读取二进制内容，独立的 HTTP 元数据查询也未返回，包内说明与二进制身份待核实。[小米主题文档首页](https://zhuti.designer.xiaomi.com/docs/) · [小米官方链接指向的 ZIP](https://zhuti.designer.xiaomi.com/docs/assets/files/ThemeApplyTools_v0.1.1.zip) | `UNVERIFIED`。先取得官方包及说明，核对版本、用途和身份后，再判断是否进入目标机验证。B 的工具要求和结果不能代替 C。 |
-| D · 小米主题 UI 仅应用图标（C07a） | 小米全球支持页描述下载主题后可选择应用锁屏、主屏、系统或图标。历史主题 Q&A 另记「我的 → 模块混搭」。设计师教程确认编辑器可制作静态图标资源。这些证据涉及整个图标组件，C07c 的逐个替换需另找官方入口。[小米主题使用说明](https://www.mi.com/global/support/article/KA-33155/) · [主题历史 Q&A](https://web.vip.miui.com/page/info/mio/mio/detail?fromPathname=mioSingleBoard&postId=20156325) · [编辑器教程](https://zhuti.designer.xiaomi.com/docs/themePage/guide/) | `UNVERIFIED`。优先使用可恢复且已经可用的官方主题，验证小米桌面上已有图标的变化、其他组件的影响和恢复。 |
+| D · 小米主题 UI 仅应用图标（C07a） | 小米全球支持页描述下载主题后可选择应用锁屏、主屏、系统或图标。小米 15 实机确认「我的 → 模块混搭」可见，组件子页待观察。设计师教程确认编辑器可制作静态图标资源。这些证据涉及整个图标组件，C07c 的逐个替换需另找官方入口。[小米主题使用说明](https://www.mi.com/global/support/article/KA-33155/) · [编辑器教程](https://zhuti.designer.xiaomi.com/docs/themePage/guide/) | `UNVERIFIED`。优先使用可恢复且已经可用的官方主题，验证小米桌面上已有图标的变化、其他组件的影响和恢复。 |
 | E · 普通第三方 App 公开接口（C06a、C06c、C07b、C07c） | 查阅小米澎湃 OS 开发者平台公开能力、主题设计师文档和 Android SDK，尚未找到允许普通 App 原生导入 MTZ、写入主题组件或改动其他 App 既有原生图标的公开接口。SAF `ACTION_OPEN_DOCUMENT` 授予选定文件的访问，用于 HyperLock 自己的本地解析。`ShortcutManager.requestPinShortcut()` 在默认桌面支持且用户确认时新增调用 App 的固定快捷方式。两条公开 SDK 能力各有自己的验收。[小米开发者文档中心](https://dev.mi.com/xiaomihyperos/documentation) · [Android 文件访问](https://developer.android.com/training/data-storage/shared/documents-files) · [Android 固定快捷方式](https://developer.android.com/develop/ui/compose/system/shortcuts/creating-shortcuts) | 原生写入 `UNVERIFIED`，当前没有可接入的公开契约。C06a 已有 API 35 模拟器合成样本证据，目标机及厂商样本待验证；C07b 待目标桌面实测。 |
 | F · 用户授权的 ADB Shell（C02、C04） | Android 官方文档确认 USB 调试、设备端确认主机 RSA 密钥、Shell 和包管理器查询。已有目标机基线只读证据。小米编辑器要求 USB 调试属于 B 的连接前置。在查阅的小米和 Android 文档中尚未找到独立 Shell 应用 MTZ 或原生图标的公开契约。[Android ADB 说明](https://developer.android.com/tools/adb) · [小米编辑器教程](https://zhuti.designer.xiaomi.com/docs/themePage/guide/) | 授权后、既定范围的只读探测沿用 `SUPPORTED`。独立 Shell 原生写入 `UNVERIFIED`，本阶段 ADB 验收限于只读。Shizuku Shell 同样只作为已授权的执行身份。 |
 
