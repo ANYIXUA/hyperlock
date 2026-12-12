@@ -36,6 +36,7 @@ data class WallpaperRecord(
 interface WallpaperAdapter<I> {
     fun access(): WallpaperAccess
     fun readIds(): WallpaperIds
+    fun originalFingerprint(image: I): String?
     fun setSystem(image: I): Int
 }
 
@@ -90,6 +91,8 @@ class WallpaperPermissionGateway<I>(
                 verifiedApply ?: return WallpaperResult.NO_RESTORE
                 if (verifiedApply.originalFingerprint != request.originalFingerprint) return WallpaperResult.ORIGINAL_REQUIRED
                 if (verifiedApply.after != request.expected) return WallpaperResult.CONFLICT
+                val actual = runCatching { adapter.originalFingerprint(request.image) }.getOrNull()
+                if (actual != verifiedApply.originalFingerprint) return WallpaperResult.ORIGINAL_REQUIRED
             }
         }
 

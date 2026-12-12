@@ -92,6 +92,13 @@ class WallpaperPermissionGatewayTest {
         assertEquals(WallpaperKind.RESTORE, f.journal.entry?.kind)
     }
 
+    @Test fun matchingRequestFingerprintDoesNotAuthorizeADifferentRestoreImage() {
+        val f = Fixture()
+        assertEquals(WallpaperResult.VERIFIED, f.gateway.run(f.apply))
+        assertEquals(WallpaperResult.ORIGINAL_REQUIRED, f.gateway.run(f.restore().copy(image = "unrelated")))
+        assertEquals(1, f.adapter.writes)
+    }
+
     @Test fun manualReviewPreservesEvidenceAndDisablesPreviousRestoreWithoutWriting() {
         val f = Fixture()
         assertEquals(WallpaperResult.VERIFIED, f.gateway.run(f.apply))
@@ -125,6 +132,7 @@ class WallpaperPermissionGatewayTest {
         var onWrite = {}
         override fun access() = status
         override fun readIds() = ids
+        override fun originalFingerprint(image: String) = image
         override fun setSystem(image: String): Int {
             onWrite()
             writes++

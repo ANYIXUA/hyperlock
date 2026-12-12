@@ -52,8 +52,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.hyperlock.app.HyperLockViewModel
+import dev.hyperlock.app.ThemeEdit
 import dev.hyperlock.app.ThemeImport
 import dev.hyperlock.app.diagnostics.ShizukuReading
+import dev.hyperlock.app.icon.IconStudio
 import dev.hyperlock.app.wallpaper.WallpaperStudio
 import dev.hyperlock.core.diagnostics.Capability
 import dev.hyperlock.core.diagnostics.CapabilityObservation
@@ -63,6 +65,7 @@ import dev.hyperlock.core.diagnostics.PackageObservation
 import dev.hyperlock.core.diagnostics.PackageState
 import dev.hyperlock.core.diagnostics.ShizukuStatus
 import dev.hyperlock.core.mtz.MtzParseError
+import dev.hyperlock.core.mtz.MtzEditor
 import dev.hyperlock.core.mtz.MtzResourceType
 
 private val Ink = Color(0xFF142036)
@@ -103,6 +106,7 @@ fun HyperLock(model: HyperLockViewModel) {
     val shizuku by model.shizuku.collectAsState()
     val requestDenied by model.shizukuRequestDenied.collectAsState()
     val themeImport by model.themeImport.collectAsState()
+    val themeEdit by model.themeEdit.collectAsState()
     val permissionMessage by model.permissionMessage.collectAsState()
     var page by rememberSaveable { mutableStateOf("overview") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -124,7 +128,7 @@ fun HyperLock(model: HyperLockViewModel) {
                     onBack = { page = "overview" }, onRefresh = model::refresh,
                     onAuthorize = model::requestShizukuAuthorization,
                 )
-                "theme" -> ThemeStudio(content, themeImport, onBack = { page = "overview" },
+                "theme" -> ThemeStudio(content, themeImport, themeEdit, model, onBack = { page = "overview" },
                     onCancel = model::cancelMtzImport, onImport = {
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .setType("*/*")
@@ -138,6 +142,7 @@ fun HyperLock(model: HyperLockViewModel) {
                     }
                 })
                 "wallpaper" -> WallpaperStudio(content, onBack = { page = "overview" })
+                "icon" -> IconStudio(content, onBack = { page = "overview" })
                 else -> {
                     val studio = studios.firstOrNull { it.id == page }
                     Column(content.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -188,12 +193,13 @@ private fun Overview(
                     Text(studio.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         when (studio.id) {
-                            "theme" -> "本地导入"
+                            "theme" -> "本地编辑"
+                            "icon" -> "编辑与导出"
                             "wallpaper" -> "主屏壁纸"
                             else -> "待开发"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (studio.id in setOf("theme", "wallpaper")) MaterialTheme.colorScheme.primary
+                        color = if (studio.id in setOf("theme", "icon", "wallpaper")) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -317,16 +323,29 @@ private fun Diagnostics(
 private fun ThemeStudio(
     modifier: Modifier,
     state: ThemeImport,
+    edit: ThemeEdit,
+    model: HyperLockViewModel,
     onBack: () -> Unit,
     onCancel: () -> Unit,
     onImport: () -> Unit,
 ) {
+    var replacePath by rememberSaveable { mutableStateOf<String?>(null) }
+    val png = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val path = replacePath
+        replacePath = null
+        if (result.resultCode == Activity.RESULT_OK && path != null) {
+            result.data?.data?.let { model.replaceThemePng(path, it) }
+        }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) result.data?.data?.let(model::saveEditedTheme)
+    }
     LazyColumn(modifier, contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             PageHeader("主题工坊", onBack)
-            Text("选择本机 MTZ 文件，查看主题信息和资源清单。")
+            Text("查看本地 MTZ，替换可编辑的 PNG 后另存副本。")
             val importing = state == ThemeImport.Reading || state == ThemeImport.Cancelling
-            Button(onClick = onImport, enabled = !importing, modifier = Modifier.padding(top = 8.dp)) {
+            Button(onClick = onImport, enabled = !importing && !edit.working, modifier = Modifier.padding(top = 8.dp)) {
                 Text("选择本地 MTZ")
             }
         }
@@ -349,9 +368,36 @@ private fun ThemeStudio(
                     Detail("主题名称", theme.title ?: "未提供")
                     Detail("作者", theme.author ?: "未提供")
                     Detail("版本", theme.version ?: "未提供")
+                    val draft = edit.path
+                    edit.message?.let { Text(it) }
+                    if (edit.working) Text("正在处理资源…")
+                    if (draft != null) {
+                        Text("已替换 $draft", style = MaterialTheme.typography.bodySmall)
+                        Button(enabled = !edit.working, onClick = {
+                            try {
+                                save.launch(studioDocument("application/octet-stream", "hyperlock-edited.mtz"))
+                            } catch (_: ActivityNotFoundException) {
+                                model.onPickerUnavailable()
+                            }
+                        }) { Text("另存 MTZ 副本") }
+                    }
+                    if (theme.entries.none(MtzEditor::canReplace)) {
+                        Text("此主题没有可替换的外层预览或壁纸 PNG。")
+                    }
                     Text("资源 · ${theme.entries.size} 项", Modifier.padding(top = 12.dp), fontWeight = FontWeight.Bold)
                 }
                 items(theme.entries, key = { it.path }) { entry ->
+                    if (MtzEditor.canReplace(entry)) {
+                        TextButton(enabled = !edit.working, onClick = {
+                            replacePath = entry.path
+                            try {
+                                png.launch(studioDocument("image/png"))
+                            } catch (_: ActivityNotFoundException) {
+                                replacePath = null
+                                model.onPickerUnavailable()
+                            }
+                        }) { Text("替换 ${entry.path}") }
+                    }
                     Detail(entry.path, "${entry.resourceType.label()} · ${entry.sizeBytes} 字节")
                 }
             }
@@ -360,7 +406,7 @@ private fun ThemeStudio(
 }
 
 @Composable
-private fun PageHeader(title: String, onBack: () -> Unit, onRefresh: (() -> Unit)? = null) {
+internal fun PageHeader(title: String, onBack: () -> Unit, onRefresh: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

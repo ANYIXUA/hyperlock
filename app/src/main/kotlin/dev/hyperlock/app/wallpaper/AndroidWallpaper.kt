@@ -52,6 +52,9 @@ private class SystemWallpaper(private val context: Context) : WallpaperAdapter<W
         readId(WallpaperManager.FLAG_SYSTEM), readId(WallpaperManager.FLAG_LOCK),
     )
 
+    override fun originalFingerprint(image: WallpaperImage): String? =
+        if (image.crop == null) image.bitmap.wallpaperFingerprint() else null
+
     private fun readId(which: Int): Int? = runCatching { manager.getWallpaperId(which) }.getOrNull()?.let {
         when {
             it < 0 -> -1
@@ -129,16 +132,20 @@ internal fun decodeWallpaper(context: Context, uri: Uri): SelectedImage {
             (height.toLong() * 3072 / longest).toInt().coerceAtLeast(1),
         )
     }
+    return SelectedImage(bitmap, bitmap.wallpaperFingerprint())
+}
+
+private fun Bitmap.wallpaperFingerprint(): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    digest.update(ByteBuffer.allocate(8).putInt(bitmap.width).putInt(bitmap.height).array())
-    val pixels = IntArray(bitmap.width)
-    val row = ByteBuffer.allocate(bitmap.width * Int.SIZE_BYTES)
+    digest.update(ByteBuffer.allocate(8).putInt(width).putInt(height).array())
+    val pixels = IntArray(width)
+    val row = ByteBuffer.allocate(width * Int.SIZE_BYTES)
     val colors = row.asIntBuffer()
-    for (y in 0 until bitmap.height) {
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, y, bitmap.width, 1)
+    for (y in 0 until height) {
+        getPixels(pixels, 0, width, 0, y, width, 1)
         colors.rewind()
         colors.put(pixels)
         digest.update(row.array())
     }
-    return SelectedImage(bitmap, digest.digest().joinToString("") { "%02x".format(it) })
+    return digest.digest().joinToString("") { "%02x".format(it) }
 }

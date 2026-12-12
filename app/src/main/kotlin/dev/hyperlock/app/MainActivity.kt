@@ -20,7 +20,10 @@ import dev.hyperlock.app.diagnostics.PermissionGateway
 import dev.hyperlock.app.diagnostics.ShizukuBridge
 import dev.hyperlock.app.diagnostics.ShizukuRequest
 import dev.hyperlock.app.ui.HyperLock
+import dev.hyperlock.app.ui.encodeThemePng
+import dev.hyperlock.app.ui.readStudioPng
 import dev.hyperlock.core.diagnostics.CapabilityRegistry
+import dev.hyperlock.core.mtz.MtzEditor
 import dev.hyperlock.core.mtz.MtzParseError
 import dev.hyperlock.core.mtz.MtzParseException
 import dev.hyperlock.core.mtz.MtzParser
@@ -82,6 +85,8 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
     private val mutableImport = MutableStateFlow<ThemeImport>(ThemeImport.Empty)
     val themeImport = mutableImport.asStateFlow()
     private var importJob: Job? = null
+    private val mutableEdit = MutableStateFlow(ThemeEdit())
+    val themeEdit = mutableEdit.asStateFlow()
 
     fun capabilities() = registry.evaluate(diagnostics.value, shizuku.value.status, shizuku.value.componentVersion)
 
@@ -100,16 +105,20 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onPickerUnavailable() {
-        mutableImport.value = ThemeImport.PickerUnavailable
+        if (mutableImport.value is ThemeImport.Parsed) {
+            mutableEdit.value = mutableEdit.value.copy(message = "系统文件选择器不可用。")
+        } else {
+            mutableImport.value = ThemeImport.PickerUnavailable
+        }
     }
 
     fun openMtz(uri: Uri) {
-        if (importJob?.isCompleted == false) return
+        if (importJob?.isCompleted == false || mutableEdit.value.working) return
+        clearMtz()
         mutableImport.value = ThemeImport.Reading
         importJob = viewModelScope.launch {
             mutableImport.value = try {
-                val theme = withTimeout(MTZ_IMPORT_TIMEOUT_MS) { mtzImporter.readCancellable(uri) }
-                ThemeImport.Parsed(theme)
+                withTimeout(MTZ_IMPORT_TIMEOUT_MS) { mtzImporter.readCancellable(uri) }
             } catch (_: TimeoutCancellationException) {
                 ThemeImport.TimedOut
             } catch (error: CancellationException) {
@@ -127,7 +136,7 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private suspend fun LocalMtzImporter.readCancellable(uri: Uri): MtzTheme = coroutineScope {
+    private suspend fun LocalMtzImporter.readCancellable(uri: Uri): ThemeImport.Parsed = coroutineScope {
         val signal = CancellationSignal()
         val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -150,8 +159,82 @@ class HyperLockViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun replaceThemePng(path: String, uri: Uri) {
+        val source = mutableImport.value as? ThemeImport.Parsed ?: return
+        if (mutableEdit.value.working) return
+        mutableEdit.value = ThemeEdit(working = true)
+        viewModelScope.launch {
+            mutableEdit.value = try {
+                withTimeout(MTZ_IMPORT_TIMEOUT_MS) {
+                    runInterruptible(Dispatchers.IO) {
+                        if (source.edited.exists() && !source.edited.delete()) throw IOException("Could not clear draft")
+                        val bitmap = readStudioPng(getApplication(), uri)
+                        val png = try {
+                            bitmap.encodeThemePng()
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        MtzEditor.replacePng(source.file, source.edited, path, png)
+                        ThemeEdit(path, message = "替换已完成，导出副本已通过 MTZ 解析校验。")
+                    }
+                }
+            } catch (_: TimeoutCancellationException) {
+                ThemeEdit(message = "准备副本超时，请尝试更小的资源。")
+            } catch (_: MtzParseException) {
+                ThemeEdit(message = "导出副本未通过 MTZ 安全校验。")
+            } catch (_: IllegalArgumentException) {
+                ThemeEdit(message = "只能用尺寸合规的静态 PNG 替换已列出的资源。")
+            } catch (_: IOException) {
+                ThemeEdit(message = "无法读取 PNG 或生成副本。")
+            } catch (_: SecurityException) {
+                ThemeEdit(message = "无法读取所选文件。")
+            }
+        }
+    }
+
+    fun saveEditedTheme(uri: Uri) {
+        val source = mutableImport.value as? ThemeImport.Parsed ?: return
+        val draft = mutableEdit.value
+        if (draft.working || draft.path == null) return
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri == source.uri) {
+            mutableEdit.value = draft.copy(message = "请为副本选择新的文件位置。")
+            return
+        }
+        mutableEdit.value = draft.copy(working = true)
+        viewModelScope.launch {
+            val message = try {
+                withTimeout(MTZ_IMPORT_TIMEOUT_MS) {
+                    runInterruptible(Dispatchers.IO) {
+                        val resolver = getApplication<Application>().contentResolver
+                        source.edited.inputStream().use { input ->
+                            resolver.openOutputStream(uri, "w")?.use { output -> input.copyTo(output) }
+                                ?: throw IOException("Output document unavailable")
+                        }
+                    }
+                }
+                "编辑副本已保存。可用「选择本地 MTZ」重新导入核对。"
+            } catch (_: TimeoutCancellationException) {
+                "保存超时。请选择新文件重试。"
+            } catch (_: IOException) {
+                "保存未完成。请选择新文件重试。"
+            } catch (_: SecurityException) {
+                "没有所选文件位置的写入权限。"
+            }
+            mutableEdit.value = draft.copy(message = message)
+        }
+    }
+
+    private fun clearMtz() {
+        (mutableImport.value as? ThemeImport.Parsed)?.let {
+            it.file.delete()
+            it.edited.delete()
+        }
+        mutableEdit.value = ThemeEdit()
+    }
+
     override fun onCleared() {
         bridge.close()
+        clearMtz()
     }
 
     private companion object {
@@ -165,18 +248,23 @@ sealed interface ThemeImport {
     data object Cancelling : ThemeImport
     data object PickerUnavailable : ThemeImport
     data object TimedOut : ThemeImport
-    data class Parsed(val theme: MtzTheme) : ThemeImport
+    data class Parsed(val theme: MtzTheme, val file: File, val uri: Uri) : ThemeImport {
+        val edited get() = File(file.parentFile, file.nameWithoutExtension + ".edited.zip")
+    }
     data class Rejected(val error: MtzParseError) : ThemeImport
 }
+
+data class ThemeEdit(val path: String? = null, val working: Boolean = false, val message: String? = null)
 
 private class LocalMtzImporter(
     private val resolver: ContentResolver,
     private val cacheDirectory: File,
 ) {
-    fun read(uri: Uri, cancellation: CancellationSignal): MtzTheme {
+    fun read(uri: Uri, cancellation: CancellationSignal): ThemeImport.Parsed {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) throw IOException("Expected a document URI")
         discardStaleImports()
         val staged = File.createTempFile("hyperlock-theme-", ".zip", cacheDirectory)
+        var keep = false
         try {
             val descriptor = resolver.openFileDescriptor(uri, "r", cancellation) ?: throw IOException("Document unavailable")
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
@@ -197,9 +285,9 @@ private class LocalMtzImporter(
                     }
                 }
             }
-            return MtzParser.parse(staged)
+            return ThemeImport.Parsed(MtzParser.parse(staged), staged, uri).also { keep = true }
         } finally {
-            staged.delete()
+            if (!keep) staged.delete()
         }
     }
 

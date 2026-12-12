@@ -151,8 +151,11 @@ fun WallpaperStudio(modifier: Modifier, onBack: () -> Unit) {
         }
         record?.let {
             Text(if (it.result == WallpaperResult.VERIFIED) {
-                if (it.kind == WallpaperKind.APPLY) "主屏设置 ID 已核对，请检查显示效果。" else "主屏恢复 ID 已核对，请检查显示效果。"
+                if (it.kind == WallpaperKind.APPLY) "主屏设置：系统 ID 核对通过。" else "主屏恢复：系统 ID 核对通过。"
             } else it.result.label())
+            if (it.result == WallpaperResult.VERIFIED) {
+                Text("视觉验收待核对。请分别查看桌面和锁屏。", style = MaterialTheme.typography.bodySmall)
+            }
             Text("操作前 ${it.before.label()}", style = MaterialTheme.typography.bodySmall)
             it.after?.let { ids -> Text("操作后 ${ids.label()}", style = MaterialTheme.typography.bodySmall) }
             if (it.manuallyReviewed) Text("已手动核对并结束记录。")

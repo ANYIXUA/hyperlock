@@ -1,6 +1,6 @@
 # HyperLock 系统能力矩阵
 
-目标为小米 15、HyperOS 4。Phase 0.4 在目标手机复跑 ADB 基线，获准安装 0.3.0 并升级至 0.4.0。0.4.0 另在 API 35 模拟器验收。记录按执行身份、构建、组件版本、验证时间与限制区分，实际许可独立于功能证据。见 [真机验收](phase-0.4-device.md) 和 [构建报告](phase-0.4-build.md)。[小米全球发布说明](https://www.mi.com/global/hyperos/)
+目标为小米 15、HyperOS 4。Phase 0.4 在目标手机复跑 ADB 基线，并获准安装 0.3.0 和升级至 0.4.0。0.5.0 运行验收采用 API 35 模拟器。按执行身份、构建、组件版本、时间和限制区分证据。[小米 15 真机验收](phase-0.4-device.md) · [0.5.0 构建与验收](phase-1.0-build.md)
 
 | 状态 | 判定 |
 |---|---|
@@ -13,16 +13,18 @@
 | ID | 能力与粒度 | 当前状态 | 已知依据与验收 |
 |---|---|---|---|
 | C01 | 设备信息与 HyperOS 版本 | SUPPORTED | 当前目标 ROM 上，0.4.0 的设备型号、Android API 和 HyperOS 版本候选与 ADB 只读基线匹配。支持范围为本构建的识别，系统「关于手机」页面未作为独立证据。 |
-| C02 | ADB Shell 检测主题管理器、默认 HOME 及版本 | SUPPORTED | 真机已解析默认 HOME，并精确匹配两个包，获得版本名与版本号。普通 App 侧的可见性和结果待验证。 |
+| C02 | ADB Shell 检测主题管理器、默认 HOME 及版本 | SUPPORTED | 真机已解析默认 HOME，并精确匹配两个包，获得版本名与版本号。普通 App 的证据见 C02b。 |
 | C02b | HyperLock App 检测小米主题管理器及原生 HOME 版本 | SUPPORTED | 当前小米 15 前台用户的 0.4.0 App 读值含两个版本名及长版本号，与 ADB 基线匹配。 |
 | C03a | ADB Shell 检测当前用户安装的 Shizuku 管理器 | SUPPORTED | 真机精确匹配官方管理器包并读到版本。 |
-| C03b | Shizuku 服务和 HyperLock 客户端授权 | PARTIALLY_SUPPORTED | 0.4.0 真机通过服务连接、API 13 / UID 2000、拒绝、批准、应用重启后授权保持、Binder 断连及服务重启后的已授权重连。管理器应用列表为空，UI 撤权阻塞。特权写入为 UNVERIFIED。 |
+| C03b | Shizuku 服务和 HyperLock 客户端授权 | PARTIALLY_SUPPORTED | 0.4.0 真机通过服务连接、API 13 / UID 2000、拒绝、批准、应用重启后授权保持、Binder 断连及服务重启后的已授权重连。管理器应用列表为空，作为上游兼容性问题记录，UI 撤权阻塞。特权写入为 UNVERIFIED。 |
 | C04 | 小米 15 ADB 只读探测 | SUPPORTED | 用户授权后以 UID 2000 完成真机基线采集。可选资源目录探针单独见 C05。 |
 | C05 | 默认主题目录与资源可读性 | UNVERIFIED | 目录来源、Shell 可列表性、具体文件可读性及普通 App 可见性分别记录。当前没有确认的目录。 |
 | C06a | Theme Studio 在 HyperLock 内导入并安全解析 MTZ | UNVERIFIED | 合法真实字体 MTZ 已通过 Host 和 API 35 模拟器 SAF，旧根节点兼容和文件安全回归通过。小米 App 的 SAF 和其余厂商样本待测。 |
+| C06d | Theme Studio 本地替换 PNG 及导出 | UNVERIFIED | 0.5.0 支持外层静态 PNG 替换、保持其他条目内容、另存和重解析，小米 15 待测。 |
 | C06b | 小米官方商店主题及作者提交/测试应用 | UNVERIFIED | 有小米文档，系统效果与工具可用性待验证。 |
 | C06c | 由小米原生 UI 导入并应用任意本地 MTZ | PARTIALLY_SUPPORTED | 小米 15 已接纳并预览 Roboto + Noto Sans JP。一次应用尝试的截图显示 `downloadRight` 错误码 `402`，复查 MiSans 仍在使用。可成功应用、恢复及其他样本为 UNVERIFIED。 |
 | C07a | Icon Studio 通过官方主题图标组件更改原生桌面图标 | UNVERIFIED | 小米 15 已只读确认官方「我的 → 模块混搭 → 图标」独立条目，应用和恢复待验。 |
+| C07d | Icon Studio 本地编辑及 PNG 导出 | UNVERIFIED | 0.5.0 实现本地单项编辑、批量样式与持久化；小米 15 App 待测。 |
 | C07b | 通过 ShortcutManager 添加应用自有固定快捷方式 | UNVERIFIED | 默认桌面需支持和确认，记录新增、实际点击和删除。 |
 | C07c | 独立替换任意第三方 App 的既有原生图标 | UNVERIFIED | 需找到小米许可的明确入口并实测。ShortcutManager 只负责发布/固定调用应用的快捷方式。 |
 | C08 | Lock Studio 原生锁屏 MAML/版式 | UNVERIFIED | 官方语法可指导资源设计，ROM 渲染与应用条件未知。 |
@@ -31,7 +33,7 @@
 | C11 | Gesture Studio 手势 | UNVERIFIED | App 内手势与系统导航手势分开。 |
 | C12 | Sound Studio 音量 | UNVERIFIED | 公开音频接口与 OEM 面板、按应用控制分开。 |
 | C13 | Clock Studio 时钟/AOD | UNVERIFIED | 普通部件与原生锁屏/AOD 组件分开。 |
-| C14a | Wallpaper Studio 普通静态主屏壁纸 | UNVERIFIED | 已实现设置确认、公开 WallpaperManager、日志、独立 ID 验证与原图恢复。模拟器通过 SAF 与裁剪预览，单元覆盖设前与恢复冲突。实际写入、可见效果和恢复待测。 |
+| C14a | Wallpaper Studio 普通静态主屏壁纸 | UNVERIFIED | 写入使用 WallpaperManager，恢复时重新核对实际待写位图的指纹。系统 ID 核对和桌面/锁屏视觉验收分别记录，小米 15 设置和恢复待测。 |
 | C14b | 静态独立锁屏壁纸与动态壁纸 | UNVERIFIED | 与静态主屏分测，记录 OEM 的耦合、轮播和策略。 |
 | C15 | Noti Studio 通知管理 | UNVERIFIED | 自有通知、用户授权监听、OEM 通知 UI 定制分开。 |
 | C16 | Multi Studio 多任务 | UNVERIFIED | 公开多窗口行为和控制原生任务/浮窗分开。 |
