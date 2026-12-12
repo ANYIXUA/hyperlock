@@ -34,40 +34,72 @@ object MtzEditor {
         var verified = false
         try {
             ZipFile(source).use { original ->
-                ZipOutputStream(destination.outputStream().buffered()).use { output ->
-                    output.setComment(original.comment)
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    for (entry in original.entries()) {
-                        checkImportCancellation()
-                        val replacement = png.takeIf { entry.name == path }
-                        output.putNextEntry(ZipEntry(entry.name).apply {
-                            comment = entry.comment
-                            if (entry.time >= 0) time = entry.time
-                            method = if (replacement != null) ZipEntry.STORED else entry.method
-                            if (method == ZipEntry.STORED) {
-                                size = replacement?.size?.toLong() ?: entry.size
-                                crc = replacement?.let { CRC32().apply { update(it) }.value } ?: entry.crc
-                            }
-                        })
-                        if (replacement != null) {
-                            output.write(replacement)
-                        } else {
-                            original.getInputStream(entry).use { input ->
-                                while (true) {
-                                    checkImportCancellation()
-                                    val count = input.read(buffer)
-                                    if (count < 0) break
-                                    output.write(buffer, 0, count)
-                                }
-                            }
-                        }
-                        output.closeEntry()
-                    }
-                }
+                val entries = writeArchive(original, destination, path, png, emptySet())
+                val store = storedFallback(entries)
+                if (store.isNotEmpty()) writeArchive(original, destination, path, png, store)
             }
             return MtzParser.parse(destination).also { verified = true }
         } finally {
             if (!verified) destination.delete()
         }
+    }
+
+    private fun writeArchive(original: ZipFile, destination: File, path: String, png: ByteArray, store: Set<String>): List<ZipEntry> {
+        val entries = mutableListOf<ZipEntry>()
+        ZipOutputStream(destination.outputStream().buffered()).use { output ->
+            output.setComment(original.comment)
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            for (entry in original.entries()) {
+                checkImportCancellation()
+                val replacement = png.takeIf { entry.name == path }
+                val written = ZipEntry(entry.name).apply {
+                    comment = entry.comment
+                    if (entry.time >= 0) time = entry.time
+                    method = if (replacement != null || entry.name in store) ZipEntry.STORED else entry.method
+                    if (method == ZipEntry.STORED) {
+                        size = replacement?.size?.toLong() ?: entry.size
+                        crc = replacement?.let { CRC32().apply { update(it) }.value } ?: entry.crc
+                    }
+                }
+                output.putNextEntry(written)
+                if (replacement != null) {
+                    output.write(replacement)
+                } else {
+                    original.getInputStream(entry).use { input ->
+                        while (true) {
+                            checkImportCancellation()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+                output.closeEntry()
+                entries += written
+            }
+        }
+        return entries
+    }
+
+    // Re-encoding an accepted member can make its compression ratio exceed the import limits.
+    private fun storedFallback(entries: List<ZipEntry>): Set<String> {
+        val store = mutableSetOf<String>()
+        val expanded = entries.sumOf { it.size }
+        var compressed = entries.sumOf { it.compressedSize }
+        val deflated = entries.filter { it.method == ZipEntry.DEFLATED }
+        for (entry in deflated) {
+            if (exceedsMtzCompressionRatio(entry.size, entry.compressedSize)) {
+                store += entry.name
+                compressed += entry.size - entry.compressedSize
+            }
+        }
+        if (exceedsMtzCompressionRatio(expanded, compressed)) {
+            for (entry in deflated.sortedByDescending { it.size - it.compressedSize }) {
+                val savings = entry.size - entry.compressedSize
+                if (savings <= 0 || !exceedsMtzCompressionRatio(expanded, compressed)) break
+                if (store.add(entry.name)) compressed += savings
+            }
+        }
+        return store
     }
 }

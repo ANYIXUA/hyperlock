@@ -2,6 +2,7 @@ package dev.hyperlock.core.mtz
 
 import java.io.File
 import java.util.Base64
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -60,6 +61,24 @@ class MtzEditorTest {
         val target = output()
         assertThrows(MtzParseException::class.java) { MtzEditor.replacePng(invalid, target, preview, png) }
         assertFalse(target.exists())
+    }
+
+    @Test fun keepsHighlyCompressibleOpaqueEntryFromAValidSource() {
+        val source = temp.newFile("less-compressed.mtz")
+        val opaque = ByteArray(1024 * 1024)
+        ZipOutputStream(source.outputStream()).use { zip ->
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            zip.putNextEntry(ZipEntry(preview))
+            zip.write(png)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("opaque"))
+            zip.write(opaque)
+            zip.closeEntry()
+        }
+        assertEquals(2, MtzParser.parse(source).entries.size)
+        val target = output()
+        MtzEditor.replacePng(source, target, preview, png)
+        ZipFile(target).use { assertArrayEquals(opaque, it.payload("opaque")) }
     }
 
     private fun output() = File(temp.root, "edited.mtz")

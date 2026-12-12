@@ -33,7 +33,7 @@
 | C11 | Gesture Studio 手势 | UNVERIFIED | App 内手势与系统导航手势分开。 |
 | C12 | Sound Studio 音量 | UNVERIFIED | 公开音频接口与 OEM 面板、按应用控制分开。 |
 | C13 | Clock Studio 时钟/AOD | UNVERIFIED | 普通部件与原生锁屏/AOD 组件分开。 |
-| C14a | Wallpaper Studio 普通静态主屏壁纸 | UNVERIFIED | 写入使用 WallpaperManager，恢复时重新核对实际待写位图的指纹。系统 ID 核对和桌面/锁屏视觉验收分别记录，小米 15 设置和恢复待测。 |
+| C14a | Wallpaper Studio 普通静态主屏壁纸 | UNVERIFIED | API 35 模拟器已通过主屏 ID、桌面视觉变化和独立锁屏 ID 核对。恢复时重新核对实际待写位图的指纹。小米 15 设置和恢复待测。[模拟器证据](phase-1.0-build.md) |
 | C14b | 静态独立锁屏壁纸与动态壁纸 | UNVERIFIED | 与静态主屏分测，记录 OEM 的耦合、轮播和策略。 |
 | C15 | Noti Studio 通知管理 | UNVERIFIED | 自有通知、用户授权监听、OEM 通知 UI 定制分开。 |
 | C16 | Multi Studio 多任务 | UNVERIFIED | 公开多窗口行为和控制原生任务/浮窗分开。 |

@@ -266,8 +266,11 @@ internal class MtzZipReader(private val input: RandomAccessFile, private val fil
 }
 
 private fun checkRatio(size: Long, compressedSize: Long) {
-    requireMtz(size <= maxOf(compressedSize, RATIO_MIN_COMPRESSED_BYTES) * MAX_RATIO, MtzParseError.LIMIT_EXCEEDED)
+    requireMtz(!exceedsMtzCompressionRatio(size, compressedSize), MtzParseError.LIMIT_EXCEEDED)
 }
+
+internal fun exceedsMtzCompressionRatio(size: Long, compressedSize: Long) =
+    size > maxOf(compressedSize, RATIO_MIN_COMPRESSED_BYTES) * MAX_RATIO
 
 private fun validateAttributes(attributes: Long, directory: Boolean) {
     val unixType = (attributes ushr 16).toInt() and 0xF000
